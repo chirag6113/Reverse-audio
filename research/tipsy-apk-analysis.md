@@ -10,11 +10,11 @@
 | `split_config.en.apk` | `fbb037ac430a6b6397259b7037c4f4d9e338aaa0aece8ac3c79cad7209e03cae` |
 | `split_config.xhdpi.apk` | `e1d6f1287198ae141004dfa56cdf98de568cf6bef26a0e9a4399560c3e667c7d` |
 
-Tools: jadx 1.5.3, apktool 2.12.1, androguard 4.1.4, plus string extraction from the Hermes bytecode.
+Tools: jadx 1.5.3, apktool 2.12.1, androguard 4.1.4, and **a full decompile of the Hermes bytecode to readable JS with hermes-dec 0.1.8** (3.3M lines). An earlier pass only did string extraction; §9 is the full-decompile addendum and corrects a few earlier inferences.
 
 > **How to read this.** Every finding is labelled:
 > **Observed** = read directly from the shipped files. **Inferred** = a reasonable conclusion from observed facts, not yet confirmed by watching the app run.
-> This is static analysis only. Nothing here was observed by running the app or capturing its network traffic.
+> Sections 1–7 are static analysis. §9 (full decompile) is still static — read from the shipped JS, not from live traffic. §10 (UI review) is the only part observed by running the app.
 
 ---
 
@@ -181,7 +181,132 @@ This maps what Tipsy does to a reasonable architecture for **your own** product.
 
 ## 8. Not covered / open items
 
-- **UI review:** pending, as you asked. Needs the app running on the phone (screenshots or a local Claude session on your PC with `adb`).
-- **Live traffic:** exact HTTP methods, request/response JSON shapes and the signing scheme weren't captured. This analysis is static only.
-- **Hermes decompilation to readable JS:** not done. Endpoint names and flows came from the bytecode string table, which is enough for architecture. Full decompilation would only be needed for exact business rules (for example gem prices).
-- The APK binaries are kept out of git (they're in the private `tipsy-apk` release instead), since they exceed GitHub's 100 MB file limit and are third-party code.
+- **Live traffic:** exact HTTP methods and request/response JSON shapes still weren't captured. §9 settles the hosts, auth headers, endpoint list and gem model from readable code, but the on-the-wire body shapes and the server's own validation remain unconfirmed.
+- The APK binaries are kept out of git (they're in the private `tipsy-apk` release instead), since they exceed GitHub's 100 MB file limit and are third-party code. The decompiled output (`decompiled/`) is also git-ignored — it's ~400 MB and regenerable.
+
+---
+
+## 9. Full decompile addendum (Observed, from readable JS)
+
+The 38 MB Hermes bytecode (`assets/index.android.bundle`, bytecode v98) was decompiled to **3.3M lines of readable pseudo-JS** with `hermes-dec`. jadx produced 22,510 Java files and apktool decoded all resources. Everything below is **Observed** in the shipped code unless marked otherwise. The four APK SHA-256s were re-verified and match §1.
+
+### 9.1 Corrections to the string-only analysis
+
+| Earlier claim (§3–§5) | Corrected finding |
+|---|---|
+| Requests carry an `Authorization` header **plus a `Signature`** | **No request signing.** Auth is a **`token`** header. There is no HMAC/signature over requests; the `hmac`/`signature` strings in the bundle belong to `react-native-quick-crypto` and to **expo-updates** manifest verification (`UpdateHasInvalidSignature`), not to API calls. |
+| Voice = Agora RTC + server replies | Voice = **Agora RTC for transport + Hume AI for the conversational voice** (native module `HumeVoiceAudio`, endpoint `/voice_call/hume_connected`, playback states `LISTENING`/`SPEAKING`/`THINKING`). Agora still provides the real-time audio pipeline; Hume is the voice-AI brain. |
+| Payments = Play Billing + PayPal | **Nine payment rails**: Play Store, App Store, PayPal, **Stripe**, **AIGlobalPay**, **NowPayments (crypto)**, **useePay**, Facebook, plus **Tipalti** for *creator payouts/commission* (`/subscription/tipalti/commission/withdraw_detail`). |
+
+### 9.2 Hosts (Observed)
+
+`https://api.tipsy.chat/api/v1` and `/api/v2` (the base URL is literally in code at the request layer), `https://img.tipsy.chat` (CDN), `https://tipsy.chat`, `https://apk.tipsy.chat` (sideload), `http://tipsy.local` (dev only). Third parties: `identitytoolkit.googleapis.com` (Firebase Auth), `o447951.ingest.sentry.io`, `quicktracking-qlc-ap-southeast.alibabacloud.com`. No backend host other than `*.tipsy.chat` is used for app data.
+
+### 9.3 Real request headers (Observed)
+
+`token`, `platform: android`, `Platform: android`, `X-App-Version`, `X-Download-Channel`, `X-Tipsy-Lane`, `X-Request-Id`, and (one activity probe) `X-Tipsy-Activity-Route-Probe`. Uploads use `Content-Type: multipart/form-data`. Auth flow endpoints: `/auth/token/exchange`, `/auth/refresh_token`, `/auth/refresh`, `/auth/logout` — i.e. Firebase token → own session `token` → refresh, as in §3, but with no signing step.
+
+### 9.4 Client stack, exact versions (Observed — bundle embeds `package.json`)
+
+React Native **0.86.3**, React **19.2.3**, Expo **57**, Reanimated **4.5.5**, Skia **2.6.2**, `react-native-agora` **4.5.3**, `react-native-iap` **14.7.1**, `react-native-sse` **1.2.1** (confirms SSE streaming), **zustand 5** (state), **SWR 2.3.7** (data fetching/caching), **axios 1.13.2**, **i18next** (localization — the bundle ships full translations, e.g. Portuguese), **`gpt-tokenizer`** (on-device token counting, used to preview gem cost), `react-native-mmkv` 4, `expo-secure-store` (token storage), `react-native-tiktok-business-sdk` 1.6.2, `react-native-fbsdk-next`, `react-native-appsflyer` 6.17.7.
+Private first-party modules (git submodules under `github.com/Lightspeed-Intelligence`): `tipsy-auth-sdk`, `tipsy-activity-core`, `tipsy-time-travel` (a "business-clock" for timed events), `tipsy-tracking`, plus local modules `hume-voice-audio`, `streaming-tts-player`, `voice-call-system-session`, `voice-input-pcm`, `tipsy-age-signals`, `widget`.
+
+### 9.5 Embedded client-side keys (Observed — not private secrets)
+
+These ship in every copy of the app and are not server secrets, but document them if you clone the model: Firebase project `fantasy-e63c4`, `google_app_id 1:295986448748:android:3ee5f608eb67e0455c0b49`, Firebase API key `AIzaSyB2Jn8KfrlLIbDByIvfCm_nDPWUtF4mEHw`, sender id `295986448748`, Facebook app id `1028647368835223` + client token, TikTok client key `awcl7v0hrbruz7a7`, AppsFlyer devKey `zKPEYSNLAwCP5vu3hnCUxm`, Sentry DSN on `o447951.ingest.sentry.io`. iOS: bundle id `chat.beta.tipsy`, Apple team `5LCHM69U3Z`. (The Agora App ID is **not** a plain literal in the bundle — it's fetched/assembled at runtime; the 32-hex values in the bundle are asset hashes, not the Agora key.)
+
+### 9.6 Gem economy (Observed in UI copy)
+
+Gems are **token-metered pay-as-you-go**, not flat per-action: *"we calculate your Gem cost based on the exact number of tokens you use"* and *"Model Rate: The Gem cost per 10,000 tokens used."* Exceptions are fixed-price actions, e.g. **auto-image = 20 gems each**. The on-device `gpt-tokenizer` lets the client estimate cost before sending. Actual rates live server-side (`/subscription/product/price/list`, `/user/gem_bill_v2`), so they aren't hardcoded in the app.
+
+### 9.7 Endpoint inventory (Observed)
+
+**567 distinct REST endpoints** were recovered from readable code (vs. the ~120 names from the string-table pass). Full list: [`tipsy-endpoints.txt`](tipsy-endpoints.txt). Rough breakdown: chat 97, user 128, character 58, subscription 37, voice 22, comment 9, task 5. Notable groups the first pass missed:
+- **Safety / age:** `/user/age_assurance/policy|outcome|country|restrict`, a **child-account flow** `/user/age_assurance/kid/…`, `/share/moderation`, `/plagiarism/appeal/submit`, `/plot/report`, `/log/report`.
+- **Payments:** the nine rails in §9.1, plus `/subscription/wallet/coin/log`, `/subscription/*/subscribe/cancel|restore|update`.
+- **Voice cloning:** `/voice/clone`, `/voice/clone/preview|confirm|draft|slot/purchase` (users can buy custom-voice slots).
+- **Engagement/economy:** `/task/daily/*`, `/user/campaign/daily/draw`, `/task/memory_increase/*`, timed "activity" events driven by the `tipsy-time-travel` clock.
+
+---
+
+## 10. UI review (Observed — app run on a physical device)
+
+Captured by running Tipsy **1.4.20** on a connected Android phone (Vivo V2152, 720×1600 @ 300 dpi, Android 13) via `adb`: a PNG screenshot and a `uiautomator` view-hierarchy dump per screen. Files are in [`research/ui/`](ui/) (27 screens, each a `NN-name.png` screenshot with a matching `NN-name.xml` view-hierarchy dump). The account signed in during capture; the profile form (gender, date of birth) was completed by the device owner, and nothing that spends gems, buys, or posts publicly was triggered — the gem balance stayed at **350** throughout. Resource-ids below come from the `uiautomator` dumps, so they're the app's own screen/element names.
+
+This is an **18+ AI-companion / roleplay** app. Characters are romance/NSFW-leaning; every chat carries the disclaimer *"All responses are AI-generated. All characters are depicted as adults aged 18 or above."* Screens are described structurally and factually.
+
+### 10.1 Navigation structure
+
+- **Root tab bar** (`tabbar.*`, bottom, 5 items, festive icon skins at capture time): **Home** (`tabbar.screen`, house), **Discover/Compass** (`tabbar.home`), **Create** (`tabbar.create`, centre "+"), **Chat list** (`tabbar.chatList`), **Profile** (`tabbar.profile`). (The resource-ids are offset by one from the visual order — the house is `tabbar.screen`.)
+- **Home** is a discovery feed with a secondary tab row: **For You**, **Trending**, **Hot Chats** (red-dot badge), **Rising Star**, plus a **Filter** button; a **Gems/crown** button and a **Search** bar sit above it.
+- **Chat** is a full-screen stack pushed from a card tap (`rn.chatDetail.screen`): entry **cover** → **conversation**, with a **character-detail** sheet, **Chat Setting**, and **Memory & Model** reachable from its header.
+- **Modals/overlays:** new-user promo splash (`splashPV.*`), the chat "+" action sheet, the gem/subscription store, bottom-sheet pickers.
+- **Deep links:** `tipsy://` and `tipsy.chat://` (from the manifest, §7).
+
+### 10.2 Screen-by-screen
+
+| # | Screen (file) | Key components (resource-ids / labels) |
+|---|---|---|
+| 1 | **Login** (`01-login`) | Logo, tagline "LIVE YOUR STORY", three auth buttons `login.googleButton` / `login.appleButton` / `login.emailButton`, two consent checkboxes `login.termsConsentButton` (Community Guidelines/ToS/Privacy) and `login.aiConsentButton` (share content with third-party AI partners). |
+| 1b | **Consent error** (`01b`) | Tapping an auth button without both consents shows `login.consentErrorLabel` "Please agree to continue." and outlines the boxes red. Both consents are mandatory to proceed. |
+| 2 | **Onboarding profile** (`02`) | "Personalize Your Tipsy Experience": Name (prefilled from the social account), Gender (Male/Female/Non-binary), Date of Birth (opens a wheel picker, `02b`), optional invitation code ("earn gems"), Continue. "This information is not shown publicly." |
+| 3 | **New-user promo splash** (`03`) | Full-screen interstitial (`splashPV.*`) with a countdown ("Event ends in"), a CTA ("Link Email" / "View reward" — +200 gems) and a close "×". These recur as inline feed banners too. |
+| 4 | **Home – For You** (`04`) | Two-column masonry of character cards (`home.card.<id>`): cover image, name (with a speaker/voice glyph), intro snippet, `@creator`, chat-count (e.g. 2.2M), 18+ content-warning lines on some. Inline promo cards (e.g. Advent Calendar) with page-dots. `home.subscriptionButton`, `home.searchBar`, `home.filterButton`. |
+| 5–7 | **Trending / Hot Chats / Rising Star** (`05`–`07`) | Same card grid as For You, re-ranked; inline gem/event promo cards ("Link your email +200 Gems" with countdown). Layout identical to For You. |
+| 8 | **Chat entry cover** (`08`) | On opening a character, a full-bleed "cover" with the character title/subtitle plays before the conversation. |
+| 9 | **Chat – normal** (`09`) | Header: back, avatar, **relationship level** (`chat.relationshipButton`, "LV 0 · Waiting to glow"), model-switch icon, settings (hamburger). Body: AI disclaimer, collapsible **Description** card, greeting narrative in a translucent bubble over the character art (`chat.greetingView`, `chat.message.N`). Input row: role/persona (`chat.input.roleCardButton`), **text/hold-to-talk** field (`chat.input.textField`), **inspiration** lightbulb (`chat.inspirationButton`), **voice** mic (`chat.input.voiceButton` — ASR hold-to-talk), **"+" more** (`chat.input.moreButton`). Floating activity-gift button; a newbie-reward panel. |
+| 10 | **Chat "+" menu** (`10`) | Four actions: **Image**, **Texts**, **Gifts**, **Polaroid**. Image/Gifts/Polaroid spend gems; not triggered. |
+| 13 | **Chat Setting** (`13`,`13b`) | *Chat Experience:* Conversation Style (Default), **Temperature** ("No effect on Sake Pro V5" — names the LLM), Max Reply Length (Auto), Relationship toggle, Character Check-ins toggle. *History & Memory:* Chat Archives, Reset OC, Search Chat History, Save Memories, Pinned Memory. *Media & Assets:* My Moments, **Auto-Create Videos**, **Auto-Create Images**, Narration Voice, Voice Autoplay, Video Sound On. *Appearance:* Chat Bubble Style, Font Size, Background, **Streaming Replies** toggle (SSE). |
+| 14 | **Memory & Model** (`14`,`14b`) | Gem balance header; **Memory Capacity** (usage vs. **Max Memory Limit** slider, 4K–1M tokens) with "Apply to all characters"; **Choose Model** tabs Message/Image/Video with per-model gem cost ranges — e.g. **Sake Pro V5 ~5 gems (5–50)** "Most Recommended… balanced price", Sake Pro V3, and premium models up to **22–246 gems**. Tooltip: "Estimated gem cost changes based on your memory usage and the model you choose." |
+| 15 | **Subscription paywall** (`15`) | Tabs **Subscription / Buy Gems**. Tier carousel ("Standard": +2500 gems, 4,000 monthly gems, up to 20 personas, unlimited inspirations, 2k pinned memory, download w/o watermark, custom backgrounds, up to 1M memory, create characters, priority image gen). Pricing **Yearly ₹10,500 (Save 46%) / Monthly ₹1,650**, new-user countdown, Cancel Anytime + legal links. |
+| 16 | **Buy Gems** (`16`) | Three-bucket wallet — **Permanent 250 / Monthly 0 / Daily 100 = 350**. Gem packs: Christmas event packs (+2000…+27000, ₹1,100–₹11,200, "30–50% value"), New User (+500 ₹160), First-Top-up bonus packs (strike-through base + bonus, ₹650–₹22,000), "Complete tasks to earn free Gems". |
+| 17–18 | **Create** (`17` story, `18` character) | Story/Character segmented toggle. Create Avatar (required), Watermark toggle, Dynamic Cover toggle, Name (0/50), **Background (0/1,000,000 chars)**, World Book (0/10), Upload TXT; Character adds a Gender field. "Tipsy AI Features: Terms of Use", Save / Next. |
+| 19 | **Chat list** (`19`) | Segments Chat / Notifications, a "Rescue Your Santa" promo banner, empty state "You haven't chatted with anyone yet." |
+| 20 | **Profile** (`20`) | Banner avatar, UID (copyable), settings gear. Name, Edit Profile, stats (Followers/Following/Likes/Interactions), bio, cards **Gems 350 / Subscription Free / Tasks Earn Gems**, sub-tabs Created / Memory / Role-card / Favorites (locked) / Liked, empty "Create your first character". |
+| 21 | **Settings** (`21`) | Content Preference (`22` — discovery gender filter Male/Female/Non-binary/All), Language, Add Widget, **App Lock / Prevent Access by Minors** (Off), Account & Security, Preferences (New), Feedback, Community Guidelines, ToS, Privacy Policy, AI Features ToU, About Tipsy (V1.4.20), Contact Us. |
+| 23–24 | **Character detail** (`23`) + overflow (`24`) | Cover, name, level, gender + tags (Action/Romantic/Wholesome/Mafia), stats (Interactions 2.5M, Connectors 27.3K, likes 3,991, favorites 3,572), creator row with **+Follow**, **Hot Comments** (View All 542) with per-comment likes and **View Translation**. Overflow menu: **Report / Block**. |
+
+### 10.3 Visual style
+
+- **Theme:** dark throughout (`userInterfaceStyle: dark`, `backgroundColor #180201`). Deep maroon/near-black backgrounds (`#180201`–`#2a1512`), warm off-white text, with a **pink→red gem/CTA accent** (gradients on primary buttons and the gem brand colour). Selected tabs/pills use a muted red fill.
+- **Typography:** a rounded sans for UI; a decorative serif on character "cover" titles and some banners (e.g. "Merry Christmas", character name plates). Letter-spaced small-caps for the logo tagline.
+- **Layout:** generous rounded cards (large corner radii), two-column masonry for discovery, full-bleed imagery behind translucent "glass" panels in chat, comfortable spacing and large touch targets. Seasonal (Christmas) skinning layered over the base — tab icons wore Santa hats and feed/chat carried festive banners at capture time.
+- **Imagery:** heavy use of high-res AI-generated character art as both card covers and chat backgrounds.
+
+### 10.4 Interactions & animation
+
+- Streaming chat replies (toggle "Streaming Replies"), hold-to-talk voice input, swipeable tier/pack carousels and feed promo carousels (page dots), bottom-sheet pickers (DOB wheel, model/memory), countdown timers on promos, and a Lottie "return gift" animation shipped in `res/raw/return_gift_motion.json`. Reanimated/Skia/Worklets power transitions and the gem/vector effects (§2).
+
+### 10.5 Empty / loading / error states (Observed)
+
+- **Error:** login consent error label (`01b`).
+- **Empty:** chat list empty state (`19`), profile "Create your first character" (`20`).
+- **Loading:** the new-user promo splash rendered its frame + countdown before its media finished loading (`03`) — a visible placeholder/loading moment.
+
+### 10.6 Screen → API map (how the UI lines up with §4/§9 endpoints)
+
+| UI area | Endpoints (Observed in bundle) |
+|---|---|
+| Login + consents | Firebase Auth → `/auth/token/exchange`, `/auth/refresh_token`, `/auth/logout` |
+| Onboarding profile / invite code | profile save; `/user/invitation/enter`, `/user/invitation/info` |
+| Home feeds (For You / rankings) | `/characters/starter_picks`, `/character/get/public_list`, `/character/list/creator/v2`, ranking feeds; `/search/*` for the search screen |
+| Character detail / comments / follow | `/character/get/public`, `/comment/list`, `/comment/like`, `/comment/translate`, `/user/follow/character` |
+| Chat (normal) | `/chat/send_msg_stream`, `/chat/reply_msg_stream`, `/chat/continue_reply_stream`, `/chat/retell_stream`, `/chat/history`, `/chat/detail` |
+| Story / roleplay mode | `/chat/story/send_msgs`, `/chat/story/reply_msg`, `/chat/story/history` (`/chat/richtext/*` for rich text) |
+| "+" Image / Polaroid / Gifts | `/chat/media/image/*`, `/user/auto_img/generate`, `/chat/polaroid/generate`, `/chat/gift_reply_stream` |
+| Cinema / video | `/chat/cinema/*`, `/chat/multi_cinema/*`, `/chat/media/video/query`, `/chat/media/longVideo/*` |
+| Voice (input / call) | `/chat/voice_input_asr/stream` (hold-to-talk), `/voice/character_speak/stream`; **voice call = Agora RTC + Hume** (`/voice_call/hume_connected`, `/chat/voice_call/gen_reply`, `/chat_call/invitation`) |
+| Memory & Model | `/character/get_conversation_style`, `/character_memory/*`, model/price via `/subscription/product/price/list` |
+| Chat Setting | conversation-style editor, `/chat/reset_oc`, `/character_memory/save|pin_memory`, archives |
+| Gems / Subscription store | `/subscription/product/list`, `/subscription/product/price/list`, `/user/gem_bill_v2`, `/subscription/{playstore,stripe,paypal,…}/*` |
+| Create (story/character) | `/character/create`, `/character/update`, `/character/upload_avatar`, `/character/upload_world_book`, `/character/upload_plot_file`, `/character/publish_precheck` |
+| Profile / social | `/user/created/list`, `/user/moment/list`, `/user/follower_list`, `/user/likes/character_list` |
+| Settings | `/user/age_assurance/policy|kid/*` (App Lock/minors), content-preference, account/security |
+| Safety | overflow Report/Block → `/comment/report`, `/plot/report`, `/character/block/add`, `/user/reports`, `/share/moderation` |
+
+### 10.7 Not captured (would require spending gems or posting)
+
+- **Live voice call** screen (Agora + Hume): entering a call starts a billable session, so it wasn't triggered. UI stack is documented from the decompile (§9.1/§9.4).
+- **Image / Cinema generation in progress**: the chat "+" opens the composer, but running a generation spends gems (auto-image = 20 gems; models 5–246 gems), so it was stopped before "generate".
+- **Story-mode conversation body**: the mode's endpoints are confirmed (`/chat/story/*`); exercising it means sending paid messages.
+These can be captured on request if a small gem spend is approved.
