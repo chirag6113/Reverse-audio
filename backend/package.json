@@ -7,7 +7,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test test/server.test.mjs test/admin.test.mjs",
+    "test": "node --test test/server.test.mjs test/admin.test.mjs test/app.test.mjs",
     "setup-admin": "node setup-admin.mjs"
   }
 }

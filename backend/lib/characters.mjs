@@ -44,7 +44,13 @@ export function validateCharacter(input) {
   const accentColor = String(input?.accentColor ?? "#E23B5A").trim();
   if (!/^#[0-9a-fA-F]{6}$/.test(accentColor)) throw new ValidationError("accentColor must look like #RRGGBB");
 
+  const image = String(input?.image ?? "").trim();
+  if (image && !/^\/media\/(characters|uploads)\/[a-z0-9-]+\.(jpg|png|webp)$/.test(image)) {
+    throw new ValidationError("image must be a picture uploaded in this panel");
+  }
+
   return {
+    image,
     name: str("name", { required: true }),
     tagline: str("tagline"),
     description: str("description", { required: true }),

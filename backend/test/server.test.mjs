@@ -2,7 +2,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { createServer, buildMessages } from "../server.mjs";
+
+// Each proxy gets its own throwaway data folder (users, reports).
+function makeProxy(opts) {
+  return createServer({ ...opts, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "kindred-proxy-")) });
+}
 
 function listen(server) {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
@@ -35,9 +43,14 @@ function parseSse(text) {
 }
 
 async function postChat(port, body) {
-  const res = await fetch(`http://127.0.0.1:${port}/chat/stream`, {
+  const session = await fetch(`http://127.0.0.1:${port}/session`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Tester" }),
+  }).then((r) => r.json());
+  const res = await fetch(`http://127.0.0.1:${port}/chat/stream`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.token}` },
     body: JSON.stringify(body),
   });
   return { status: res.status, type: res.headers.get("content-type"), text: await res.text() };
@@ -53,7 +66,7 @@ test("streams Ollama chunks as SSE tokens and ends with done", async (t) => {
     res.end(JSON.stringify({ message: { content: "" }, done: true }) + "\n");
   });
   const ollamaPort = await listen(ollama);
-  const proxy = createServer({ ollamaUrl: `http://127.0.0.1:${ollamaPort}`, model: "test-model" });
+  const proxy = makeProxy({ ollamaUrl: `http://127.0.0.1:${ollamaPort}`, model: "test-model" });
   const port = await listen(proxy);
   t.after(() => { proxy.close(); ollama.close(); });
 
@@ -92,7 +105,7 @@ test("reports a missing model as an error event with a pull hint", async (t) => 
     res.end(JSON.stringify({ error: "model 'test-model' not found" }));
   });
   const ollamaPort = await listen(ollama);
-  const proxy = createServer({ ollamaUrl: `http://127.0.0.1:${ollamaPort}`, model: "test-model" });
+  const proxy = makeProxy({ ollamaUrl: `http://127.0.0.1:${ollamaPort}`, model: "test-model" });
   const port = await listen(proxy);
   t.after(() => { proxy.close(); ollama.close(); });
 
@@ -109,7 +122,7 @@ test("reports an unreachable Ollama as an error event", async (t) => {
   const deadPort = await listen(dead);
   await new Promise((r) => dead.close(r));
 
-  const proxy = createServer({ ollamaUrl: `http://127.0.0.1:${deadPort}`, model: "m" });
+  const proxy = makeProxy({ ollamaUrl: `http://127.0.0.1:${deadPort}`, model: "m" });
   const port = await listen(proxy);
   t.after(() => proxy.close());
 
@@ -119,7 +132,7 @@ test("reports an unreachable Ollama as an error event", async (t) => {
 });
 
 test("rejects a request without a message", async (t) => {
-  const proxy = createServer({ ollamaUrl: "http://127.0.0.1:9", model: "m" });
+  const proxy = makeProxy({ ollamaUrl: "http://127.0.0.1:9", model: "m" });
   const port = await listen(proxy);
   t.after(() => proxy.close());
 
