@@ -1,0 +1,12 @@
+{
+  "name": "kindred-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zero-dependency streaming proxy from the Kindred Android app to a local Ollama model",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/server.test.mjs"
+  }
+}

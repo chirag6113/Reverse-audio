@@ -19,6 +19,13 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+
+        // Chat backend. Defaults work with `adb reverse tcp:8787 tcp:8787` and the
+        // local proxy in ../backend. Override: ./gradlew assembleDebug -PchatBaseUrl=http://... -PuseMockChat=true
+        val chatBaseUrl = (project.findProperty("chatBaseUrl") as String?) ?: "http://127.0.0.1:8787"
+        val useMockChat = (project.findProperty("useMockChat") as String?)?.toBoolean() ?: false
+        buildConfigField("String", "CHAT_BASE_URL", "\"$chatBaseUrl\"")
+        buildConfigField("boolean", "USE_MOCK_CHAT", useMockChat.toString())
     }
 
     buildTypes {
@@ -35,7 +42,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
@@ -75,4 +85,8 @@ dependencies {
     implementation(libs.coil.compose)
 
     debugImplementation(libs.androidx.ui.tooling)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

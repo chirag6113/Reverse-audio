@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,15 +98,21 @@ fun ChatScreen(
             )
         },
         bottomBar = {
-            ChatInput(
-                value = draft,
-                enabled = !state.sending,
-                onValueChange = { draft = it },
-                onSend = {
-                    viewModel.send(draft)
-                    draft = ""
-                },
-            )
+            // Edge-to-edge + adjustResize: lift the input above the keyboard ourselves.
+            Column(Modifier.imePadding().navigationBarsPadding()) {
+                state.error?.let { message ->
+                    ErrorBanner(message = message, onDismiss = viewModel::dismissError)
+                }
+                ChatInput(
+                    value = draft,
+                    enabled = !state.sending,
+                    onValueChange = { draft = it },
+                    onSend = {
+                        viewModel.send(draft)
+                        draft = ""
+                    },
+                )
+            }
         },
     ) { padding ->
         LazyColumn(
@@ -151,6 +160,27 @@ private fun MessageBubble(message: ChatMessage) {
                 else MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium,
             )
+        }
+    }
+}
+
+@Composable
+private fun ErrorBanner(message: String, onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF5A1A22))
+            .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = message,
+            color = Color(0xFFFFD6DC),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onDismiss) {
+            Icon(Icons.Filled.Close, contentDescription = "Dismiss", tint = Color(0xFFFFD6DC))
         }
     }
 }

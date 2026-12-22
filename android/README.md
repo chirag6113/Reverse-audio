@@ -14,9 +14,11 @@ The core loop runs end‑to‑end on a device:
 3. **Chat** — open a character, read its greeting, send messages and get a
    **streaming** reply rendered token‑by‑token. History is persisted per character.
 
-The LLM sits behind a `ChatService` interface with an offline
-`MockChatService` that streams a canned reply, so the app runs with **no backend
-or API key**. Swapping in a real SSE backend is a one‑file change.
+Replies come from a **live local LLM**: `SseChatService` streams them from the
+Node proxy in [`../backend`](../backend), which runs the character persona
+through **Ollama**. If the backend or model is down, the chat shows a
+dismissible error banner and stays usable. The offline `MockChatService` is
+still there: build with `-PuseMockChat=true` to run with no backend at all.
 
 See [`screenshots/`](screenshots/) for captures of the running app.
 
@@ -41,6 +43,24 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 `local.properties` (git‑ignored) must set `sdk.dir` to your Android SDK path.
 
+To chat with the live model, start Ollama and the backend (see
+[`../backend/README.md`](../backend/README.md)) and forward the port over USB:
+
+```bash
+adb reverse tcp:8787 tcp:8787
+```
+
+| Gradle property | Default | Meaning |
+|---|---|---|
+| `chatBaseUrl` | `http://127.0.0.1:8787` | Backend URL baked into the build |
+| `useMockChat` | `false` | `true` = offline canned replies, no backend |
+
+e.g. `./gradlew.bat :app:assembleDebug -PchatBaseUrl=http://10.0.2.2:8787` for the emulator.
+Plain HTTP is allowed only to `127.0.0.1`, `localhost` and `10.0.2.2`
+(`res/xml/network_security_config.xml`).
+
+Unit tests: `./gradlew.bat :app:testDebugUnitTest` (the SSE client against a mock server).
+
 ## Layout
 
 ```
@@ -54,13 +74,13 @@ app/src/main/java/com/kindred/app/
   ui/chat/                 chat screen + VM (streaming)
   data/model/              Character, ChatMessage
   data/local/              SeedData, Room (ChatDatabase/MessageDao), SessionStore
-  data/remote/             ChatService interface + MockChatService
+  data/remote/             ChatService interface, SseChatService (live), MockChatService
   data/repo/               CharacterRepository, ChatRepository
-  di/                      Hilt module (binds MockChatService -> ChatService)
+  di/                      Hilt module (live SSE or mock ChatService by build flag)
 ```
 
 ## Next steps (not built yet)
 
-Real auth, a backend that streams from an LLM over SSE into `ChatService`,
+Real auth,
 per‑character long‑term memory, images/voice, and the gems/subscription layer —
 roughly the MVP order in `../research/tipsy-apk-analysis.md` §7.
