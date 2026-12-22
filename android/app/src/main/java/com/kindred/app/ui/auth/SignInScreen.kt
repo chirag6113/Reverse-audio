@@ -68,7 +68,7 @@ fun SignInScreen(
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Local demo sign-in. Real auth (Google / email) comes later.",
+            text = "Just pick a name to get started.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

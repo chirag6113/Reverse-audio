@@ -4,6 +4,8 @@
 //
 //   POST /chat/stream   { character, history, message }  ->  text/event-stream
 //   GET  /health        ->  { ok, model, ollama }
+//   GET  /characters    ->  { characters }  (managed in the admin panel)
+//   /admin ...          admin sign-in + character management (lib/admin.mjs)
 //
 // SSE events sent to the client:
 //   data: {"t":"<chunk>"}                 one per streamed chunk
@@ -11,10 +13,13 @@
 //   event: error  data: {"message":"..."} something went wrong (stream ends)
 //
 // Config (env): PORT (8787), OLLAMA_URL (http://127.0.0.1:11434),
-//               OLLAMA_MODEL (llama3.2:3b), MAX_HISTORY (30)
+//               OLLAMA_MODEL (llama3.2:3b), MAX_HISTORY (30),
+//               DATA_DIR (backend/data: admin account + edited characters)
 
 import http from "node:http";
 import { pathToFileURL } from "node:url";
+import { createAdminRoutes } from "./lib/admin.mjs";
+import { defaultDataDir } from "./lib/paths.mjs";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -157,11 +162,21 @@ export function createServer(overrides = {}) {
     ollamaUrl: (overrides.ollamaUrl ?? process.env.OLLAMA_URL ?? "http://127.0.0.1:11434").replace(/\/$/, ""),
     model: overrides.model ?? process.env.OLLAMA_MODEL ?? "llama3.2:3b",
     maxHistory: Number(overrides.maxHistory ?? process.env.MAX_HISTORY ?? 30),
+    dataDir: overrides.dataDir ?? process.env.DATA_DIR ?? defaultDataDir(),
   };
-  return http.createServer((req, res) => {
+  const admin = createAdminRoutes(cfg.dataDir, overrides.authOptions);
+  return http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (req.method === "POST" && url.pathname === "/chat/stream") return void streamChat(req, res, cfg);
     if (req.method === "GET" && url.pathname === "/health") return void health(res, cfg);
+    try {
+      if (await admin(req, res, url)) return;
+    } catch (e) {
+      console.error("[server]", e);
+      if (!res.headersSent) res.writeHead(500, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "internal error" }));
+      return;
+    }
     res.writeHead(404, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "not found" }));
   });

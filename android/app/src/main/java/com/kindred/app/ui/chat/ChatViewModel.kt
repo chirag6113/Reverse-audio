@@ -41,11 +41,14 @@ class ChatViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
+    private var loading = false
+
     fun load(characterId: String) {
-        if (character != null) return
-        val c = characterRepository.character(characterId) ?: return
-        character = c
+        if (character != null || loading) return
+        loading = true
         viewModelScope.launch {
+            val c = characterRepository.character(characterId) ?: return@launch
+            character = c
             // Seed the greeting as the first message if this is a fresh conversation.
             if (chatRepository.messages(c.id).first().isEmpty()) {
                 chatRepository.persist(

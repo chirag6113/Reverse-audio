@@ -48,6 +48,11 @@ object AppModule {
     @Named("chatBaseUrl")
     fun provideChatBaseUrl(): String = BuildConfig.CHAT_BASE_URL.trimEnd('/')
 
+    /** In mock mode the app runs with no backend at all: built-in characters, canned replies. */
+    @Provides
+    @Named("offlineOnly")
+    fun provideOfflineOnly(): Boolean = BuildConfig.USE_MOCK_CHAT
+
     /** Live backend by default; build with -PuseMockChat=true for the offline mock. */
     @Provides
     @Singleton

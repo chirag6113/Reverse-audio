@@ -26,6 +26,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.kindred.app.data.model.Character
@@ -36,6 +42,9 @@ fun HomeScreen(
     onOpenCharacter: (String) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
+    LaunchedEffect(Unit) { viewModel.refresh() }
+    val state by viewModel.state.collectAsState()
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -48,17 +57,44 @@ fun HomeScreen(
             )
         },
     ) { padding ->
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(viewModel.characters, key = { it.id }) { character ->
-                CharacterCard(character = character, onClick = { onOpenCharacter(character.id) })
+        when {
+            state.loading -> Box(
+                Modifier.fillMaxSize().padding(padding),
+                contentAlignment = Alignment.Center,
+            ) { CircularProgressIndicator() }
+
+            state.characters.isEmpty() -> Box(
+                Modifier.fillMaxSize().padding(padding).padding(32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "No characters yet. Add some in the admin panel.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (state.offline) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            "Can't reach the server. Showing saved characters.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                items(state.characters, key = { it.id }) { character ->
+                    CharacterCard(character = character, onClick = { onOpenCharacter(character.id) })
+                }
             }
         }
     }
@@ -100,7 +136,7 @@ private fun CharacterCard(character: Character, onClick: () -> Unit) {
                     maxLines = 2,
                 )
                 Text(
-                    text = "${character.creator}  ·  ${character.chats}",
+                    text = listOf(character.creator, character.chats).filter { it.isNotBlank() }.joinToString("  ·  "),
                     color = Color(0xFFBFA6A2),
                     style = MaterialTheme.typography.labelSmall,
                 )

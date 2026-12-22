@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kindred admin</title>
+  <link rel="stylesheet" href="/admin/panel.css">
+  <script src="/admin/panel.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">Kindred <span class="muted">admin</span></span>
+    <span id="who" class="muted" hidden></span>
+    <button id="logout" class="ghost" hidden>Sign out</button>
+  </header>
+
+  <main>
+    <!-- Sign-in -->
+    <section id="login-view" class="card narrow" hidden>
+      <h1>Admin sign in</h1>
+      <form id="login-form" autocomplete="on">
+        <label>Username <input id="login-username" name="username" autocomplete="username" required></label>
+        <label>Password <input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
+        <p id="login-error" class="error" role="alert" hidden></p>
+        <button type="submit" class="primary">Sign in</button>
+      </form>
+    </section>
+
+    <!-- Character manager -->
+    <section id="manager-view" hidden>
+      <div class="row-between">
+        <h1>Characters <span id="count" class="muted"></span></h1>
+        <button id="new-character" class="primary">New character</button>
+      </div>
+      <p class="muted">Changes show up in the app the next time it opens the Discover screen.</p>
+      <ul id="character-list" class="list"></ul>
+    </section>
+
+    <!-- Editor dialog -->
+    <dialog id="editor">
+      <form id="editor-form" method="dialog">
+        <h2 id="editor-title">New character</h2>
+        <label>Name <input name="name" maxlength="50" required></label>
+        <label>Tagline <input name="tagline" maxlength="100"></label>
+        <label>Persona / description <span class="hint">what the model is told about who this character is</span>
+          <textarea name="description" maxlength="2000" rows="4" required></textarea></label>
+        <label>Greeting <span class="hint">the first message in a new chat</span>
+          <textarea name="greeting" maxlength="2000" rows="4" required></textarea></label>
+        <label>Tags <span class="hint">comma separated, up to 8</span><input name="tags"></label>
+        <div class="row">
+          <label>Creator <input name="creator" maxlength="40" placeholder="@studio"></label>
+          <label>Card colour <input name="accentColor" type="color" value="#e23b5a"></label>
+        </div>
+        <p id="editor-error" class="error" role="alert" hidden></p>
+        <div class="row-end">
+          <button type="button" id="editor-cancel" class="ghost">Cancel</button>
+          <button type="submit" id="editor-save" class="primary" value="save">Save</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>
