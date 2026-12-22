@@ -20,12 +20,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
 
-        // Chat backend. Defaults work with `adb reverse tcp:8787 tcp:8787` and the
-        // local proxy in ../backend. Override: ./gradlew assembleDebug -PchatBaseUrl=http://... -PuseMockChat=true
-        val chatBaseUrl = (project.findProperty("chatBaseUrl") as String?) ?: "http://127.0.0.1:8787"
-        val useMockChat = (project.findProperty("useMockChat") as String?)?.toBoolean() ?: false
-        buildConfigField("String", "CHAT_BASE_URL", "\"$chatBaseUrl\"")
-        buildConfigField("boolean", "USE_MOCK_CHAT", useMockChat.toString())
+        // Backend URL. The default works over USB with `adb reverse tcp:8787 tcp:8787`.
+        // Override: ./gradlew assembleDebug -PapiBaseUrl=https://your-server.example
+        val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?) ?: "http://127.0.0.1:8787"
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     buildTypes {
@@ -68,16 +66,10 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
 
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.datastore.preferences)
 
-    implementation(libs.retrofit)
-    implementation(libs.retrofit.kotlinx.serialization)
     implementation(libs.okhttp)
-    implementation(libs.okhttp.sse)
     implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)

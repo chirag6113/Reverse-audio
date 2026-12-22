@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import com.kindred.app.ui.nav.KindredNavGraph
+import com.kindred.app.ui.nav.KindredApp
 import com.kindred.app.ui.theme.KindredTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -19,12 +19,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             KindredTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    KindredNavGraph()
-                }
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KindredApp() }
             }
         }
     }

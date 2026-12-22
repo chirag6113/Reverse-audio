@@ -77,7 +77,8 @@ export function buildTurnMessages({ story, role, playthrough, recentTurns, userT
     content: `${playthrough.player_name} says: ${userText}\n\n` +
       `Continue the story. Answer with ONE JSON object with exactly these keys: scene, speaker, dialogue, suggestions, stage, completed. ` +
       `"speaker" must be "${role.ai_name}". "dialogue" is only ${role.ai_name}'s words — never write ${playthrough.player_name}'s words or decisions. ` +
-      `"suggestions" must be an array of exactly 3 different short replies ${playthrough.player_name} could say next.`,
+      `"suggestions" must be an array of exactly 3 different short things ${playthrough.player_name} could say next TO ${role.ai_name}, ` +
+      `written as ${playthrough.player_name} speaking in first person (never as ${role.ai_name}).`,
   });
   return { messages, maxStage: Math.max(1, milestones.length) };
 }
@@ -115,11 +116,11 @@ export function parseTurn(raw, { aiName, maxStage, currentStage, reachableStage 
 
 // ---------- model calls ----------
 
-async function callOllama(cfg, model, messages, { json = true, maxTokens = 400, timeoutMs = 60_000 } = {}) {
+async function callOllama(cfg, model, messages, { json = true, maxTokens = 400, timeoutMs = 30_000 } = {}) {
   const res = await fetch(`${cfg.ollamaUrl}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, stream: false, messages, ...(json ? { format: "json" } : {}), options: { temperature: 0.8, num_predict: maxTokens } }),
+    body: JSON.stringify({ model, stream: false, messages, ...(json ? { format: "json" } : {}), options: { temperature: 0.8, num_predict: maxTokens, repeat_penalty: 1.1 } }),
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
