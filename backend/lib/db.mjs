@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS = {
   fallback_enabled: true,
   recent_turns: 8,             // turns sent verbatim; older ones live in the summary
   summary_every: 6,            // refresh the story summary every N turns
+  min_turns_per_chapter: 4,    // a chapter (milestone) can't end sooner than this
   style_prompt:
     "Write like a light visual novel. Keep the scene to one or two short, simple sentences. " +
     "Keep the character's line natural and under 40 words. Use plain, everyday English.",

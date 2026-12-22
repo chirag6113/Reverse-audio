@@ -197,7 +197,7 @@ function storyForAdmin(db, id) {
 
 const SETTING_RULES = {
   signup_credits: [0, 1000], free_credits_daily: [0, 1000], premium_credits_daily: [0, 10000],
-  ad_reward_credits: [0, 100], ad_rewards_per_day: [0, 50], recent_turns: [2, 30], summary_every: [2, 50],
+  ad_reward_credits: [0, 100], ad_rewards_per_day: [0, 50], recent_turns: [2, 30], summary_every: [2, 50], min_turns_per_chapter: [1, 30],
 };
 
 function cleanSettings(b) {

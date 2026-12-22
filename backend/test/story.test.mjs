@@ -81,7 +81,7 @@ test("a turn sends the story context to the model, saves the result and charges 
   assert.equal(sent.format, "json");
   assert.match(sent.messages[0].content, /The player is Lily/);
   assert.match(sent.messages[0].content, /Prince Adrian/);
-  assert.equal(sent.messages.at(-1).content, "I'm here to deliver flowers.");
+  assert.match(sent.messages.at(-1).content, /^Lily says: I'm here to deliver flowers\./);
 
   const again = (await call(`/v1/playthroughs/${p.id}`, { token })).data;
   assert.equal(again.turns.length, 2, "progress is saved on the server");
@@ -201,6 +201,7 @@ test("model output is validated and the story only moves one milestone at a time
   assert.throws(() => parseTurn(goodTurn({ suggestions: ["same", "same"] }), opts));
   assert.throws(() => parseTurn(goodTurn({ dialogue: "" }), opts));
   assert.equal(parseTurn(goodTurn({ speaker: "Someone else" }), opts).speaker, "Prince Adrian");
+  assert.equal(parseTurn(goodTurn({ stage: 2 }), { ...opts, reachableStage: 1 }).stage, 1, "chapters need enough turns");
 });
 
 test("age is computed from the date of birth", () => {

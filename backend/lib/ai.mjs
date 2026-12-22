@@ -60,11 +60,25 @@ export function buildTurnMessages({ story, role, playthrough, recentTurns, userT
   ].filter(Boolean).join("\n");
 
   const messages = [{ role: "system", content: system }];
+  // Earlier turns are shown in the exact output shape (suggestions included):
+  // small models copy whatever shape they see in the history.
   for (const t of recentTurns) {
-    if (t.user_text) messages.push({ role: "user", content: t.user_text });
-    messages.push({ role: "assistant", content: JSON.stringify({ scene: t.scene, speaker: t.speaker, dialogue: t.dialogue }) });
+    if (t.user_text) messages.push({ role: "user", content: `${playthrough.player_name} says: ${t.user_text}` });
+    messages.push({
+      role: "assistant",
+      content: JSON.stringify({
+        scene: t.scene, speaker: t.speaker, dialogue: t.dialogue,
+        suggestions: JSON.parse(t.suggestions || "[]"), stage: playthrough.stage, completed: false,
+      }),
+    });
   }
-  messages.push({ role: "user", content: userText });
+  messages.push({
+    role: "user",
+    content: `${playthrough.player_name} says: ${userText}\n\n` +
+      `Continue the story. Answer with ONE JSON object with exactly these keys: scene, speaker, dialogue, suggestions, stage, completed. ` +
+      `"speaker" must be "${role.ai_name}". "dialogue" is only ${role.ai_name}'s words — never write ${playthrough.player_name}'s words or decisions. ` +
+      `"suggestions" must be an array of exactly 3 different short replies ${playthrough.player_name} could say next.`,
+  });
   return { messages, maxStage: Math.max(1, milestones.length) };
 }
 
@@ -73,7 +87,7 @@ export function buildTurnMessages({ story, role, playthrough, recentTurns, userT
 const clip = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
 /** Parses and checks a model reply. Returns a clean turn or throws (technical failure). */
-export function parseTurn(raw, { aiName, maxStage, currentStage }) {
+export function parseTurn(raw, { aiName, maxStage, currentStage, reachableStage = maxStage }) {
   let obj;
   try {
     const text = String(raw).trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
@@ -92,8 +106,9 @@ export function parseTurn(raw, { aiName, maxStage, currentStage }) {
   if (suggestions.length < 2 || unique < 2) throw new Error("need 2-3 different suggestions");
   let stage = Number.parseInt(obj.stage, 10);
   if (!Number.isFinite(stage)) stage = currentStage;
-  // Never jump more than one milestone per turn, never go backwards.
-  stage = Math.max(currentStage, Math.min(stage, currentStage + 1, maxStage));
+  // Never go backwards, never jump more than one milestone per turn, and never
+  // past the milestone the story has had enough turns to reach.
+  stage = Math.max(currentStage, Math.min(stage, currentStage + 1, maxStage, reachableStage));
   const completed = obj.completed === true && stage >= maxStage;
   return { scene, speaker: aiName, dialogue, suggestions: suggestions.slice(0, 3), stage, completed };
 }
@@ -138,7 +153,9 @@ function logCall(db, { playthroughId, purpose, model, ok, fallback, ms, error = 
  */
 export async function generateTurn(db, cfg, settings, ctx) {
   const { messages, maxStage } = buildTurnMessages({ ...ctx, settings });
-  const parseOpts = { aiName: ctx.role.ai_name, maxStage, currentStage: ctx.playthrough.stage };
+  // Each chapter lasts at least `min_turns_per_chapter` turns, so stories don't rush to the end.
+  const reachableStage = Math.max(ctx.playthrough.stage, 1 + Math.floor((ctx.playthrough.turn_count + 1) / Math.max(1, settings.min_turns_per_chapter)));
+  const parseOpts = { aiName: ctx.role.ai_name, maxStage, currentStage: ctx.playthrough.stage, reachableStage };
   const attempts = [
     { name: settings.primary_model, call: (m) => callOllama(cfg, settings.primary_model, m), fallback: false },
     { name: settings.primary_model, call: (m) => callOllama(cfg, settings.primary_model, m), fallback: false },
