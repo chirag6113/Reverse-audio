@@ -8,9 +8,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.kindred.app.R
 
 // Palette from docs/DESIGN.md: warm paper / plum-black, coral from the app icon, amber for story moments.
 private val Light = lightColorScheme(
@@ -46,26 +49,45 @@ private val Dark = darkColorScheme(
     error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
 )
 
-private val Serif = FontFamily.Serif
-private val base = Typography()
+/** Playfair Display: headings, names and story narration. */
+val Playfair = FontFamily(
+    Font(R.font.playfair_600, FontWeight.SemiBold),
+    Font(R.font.playfair_700, FontWeight.Bold),
+    Font(R.font.playfair_500_italic, FontWeight.Medium, FontStyle.Italic),
+)
 
-/** Serif for headlines and names (the story feel), system sans for everything else. */
+/** Inter: everything else (body, labels, buttons). */
+val Inter = FontFamily(
+    Font(R.font.inter_400, FontWeight.Normal),
+    Font(R.font.inter_500, FontWeight.Medium),
+    Font(R.font.inter_600, FontWeight.SemiBold),
+    Font(R.font.inter_700, FontWeight.Bold),
+)
+
+private val base = Typography()
+private fun TextStyle.inter(weight: FontWeight? = null) = copy(fontFamily = Inter, fontWeight = weight ?: fontWeight)
+private fun TextStyle.playfair(weight: FontWeight = FontWeight.Bold) = copy(fontFamily = Playfair, fontWeight = weight)
+
 val KindredTypography = Typography(
-    displaySmall = base.displaySmall.copy(fontFamily = Serif, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-    headlineLarge = base.headlineLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-    headlineMedium = base.headlineMedium.copy(fontFamily = Serif, fontWeight = FontWeight.Bold, letterSpacing = (-0.25).sp),
-    headlineSmall = base.headlineSmall.copy(fontFamily = Serif, fontWeight = FontWeight.Bold),
-    titleLarge = base.titleLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Bold),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-    bodyLarge = base.bodyLarge.copy(lineHeight = 24.sp),
-    bodyMedium = base.bodyMedium.copy(lineHeight = 21.sp),
-    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-    labelSmall = base.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp),
+    displayLarge = base.displayLarge.playfair(),
+    displayMedium = base.displayMedium.playfair(),
+    displaySmall = base.displaySmall.playfair().copy(letterSpacing = (-0.5).sp),
+    headlineLarge = base.headlineLarge.playfair().copy(letterSpacing = (-0.5).sp),
+    headlineMedium = base.headlineMedium.playfair().copy(letterSpacing = (-0.25).sp),
+    headlineSmall = base.headlineSmall.playfair(),
+    titleLarge = base.titleLarge.playfair(),
+    titleMedium = base.titleMedium.inter(FontWeight.SemiBold),
+    titleSmall = base.titleSmall.inter(FontWeight.SemiBold),
+    bodyLarge = base.bodyLarge.inter().copy(lineHeight = 24.sp),
+    bodyMedium = base.bodyMedium.inter().copy(lineHeight = 21.sp),
+    bodySmall = base.bodySmall.inter(),
+    labelLarge = base.labelLarge.inter(FontWeight.SemiBold),
+    labelMedium = base.labelMedium.inter(FontWeight.Medium),
+    labelSmall = base.labelSmall.inter(FontWeight.SemiBold).copy(letterSpacing = 0.8.sp),
 )
 
 /** Narration (the scene lines in a story). */
-val SceneStyle = TextStyle(fontFamily = Serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 16.sp, lineHeight = 24.sp)
+val SceneStyle = TextStyle(fontFamily = Playfair, fontWeight = FontWeight.Medium, fontStyle = FontStyle.Italic, fontSize = 17.sp, lineHeight = 26.sp)
 
 @Composable
 fun KindredTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {

@@ -383,6 +383,17 @@ export function createAdminRoutes(db, cfg, options = {}) {
     }
     if (!pathname.startsWith("/admin")) return false;
 
+    const font = req.method === "GET" && /^\/admin\/fonts\/([a-z0-9-]+)\.woff2$/.exec(pathname);
+    if (font) {
+      try {
+        const body = await fs.readFile(path.join(PANEL_DIR, "fonts", `${font[1]}.woff2`));
+        res.writeHead(200, { "Content-Type": "font/woff2", "Cache-Control": "public, max-age=604800", ...SECURITY_HEADERS });
+        res.end(body);
+      } catch {
+        json(res, 404, { error: "not found" });
+      }
+      return true;
+    }
     if (req.method === "GET" && ASSETS[pathname]) {
       const [file, type] = ASSETS[pathname];
       res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-cache", ...SECURITY_HEADERS });

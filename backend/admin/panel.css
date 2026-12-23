@@ -1,10 +1,18 @@
 /* Kindred admin — dark palette from docs/DESIGN.md */
+/* Self-hosted fonts (SIL OFL, licences in ./fonts): Playfair Display for headings, Inter for UI. */
+@font-face { font-family: "Playfair Display"; src: url("/admin/fonts/playfair-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Playfair Display"; src: url("/admin/fonts/playfair-700.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Playfair Display"; src: url("/admin/fonts/playfair-500-italic.woff2") format("woff2"); font-weight: 500; font-style: italic; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/admin/fonts/inter-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/admin/fonts/inter-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/admin/fonts/inter-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/admin/fonts/inter-700.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
 :root {
   --bg: #150910; --surface: #1D0F17; --surface-2: #23131C; --variant: #2D1A25; --outline: #47303B;
   --text: #F7EDEF; --muted: #C9B3BC; --primary: #FF8F7E; --rose: #F2A7C0; --on-primary: #3F0A12; --amber: #F0C46E;
   --wine: #5C1F33; --error: #FFB4AB; --error-bg: #5C1A16; --ok: #9AD8A6; --ok-bg: #173B22;
-  --radius: 16px; --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
-  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --radius: 16px; --serif: "Playfair Display", Georgia, serif;
+  --sans: Inter, "Segoe UI", system-ui, sans-serif;
   --ease: cubic-bezier(.2, .7, .2, 1);
   color-scheme: dark;
 }

@@ -168,7 +168,7 @@ fun StoryScreen(
                         Text(story.intro, style = MaterialTheme.typography.bodyLarge)
                         Text(
                             "${story.chapters} chapters · ${if (story.roles.size > 1) "${story.roles.size} ways to play" else "1 role"}" +
-                                if (story.plays > 0) " · ${story.plays} readers" else "",
+                                if (story.plays > 0) " · ${story.plays} reader${if (story.plays == 1) "" else "s"}" else "",
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text("Characters", style = MaterialTheme.typography.titleLarge)
