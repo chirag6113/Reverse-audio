@@ -217,6 +217,7 @@ fun HatchScreen(vm: BuddyViewModel, onDone: () -> Unit) {
                     EggSprite(b.egg.id, colors, eggHeight, motion = egg, warmth = { 1f }, cracks = { cracks.value })
                 } else {
                     if (out.value < 1f) Canvas(Modifier.size(eggWidth, eggHeight).graphicsLayer { alpha = 1f - out.value }) {
+                        eggShadow()
                         // The dark inside of the shell, behind the baby.
                         drawOval(Brush.verticalGradient(listOf(Color(0xFF2A1018), colors.deep)), Offset(size.width * 0.09f, size.height * 0.425f), Size(size.width * 0.82f, size.height * 0.11f))
                     }

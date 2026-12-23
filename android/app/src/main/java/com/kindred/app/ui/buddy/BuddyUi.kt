@@ -67,7 +67,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -89,7 +92,10 @@ fun BuddyBackdrop(colors: BuddyColors, modifier: Modifier = Modifier, light: () 
     Canvas(modifier.fillMaxSize().stillPicture()) {
         val l = light()
         val c = Offset(size.width / 2f, size.height * horizon * 0.72f)
-        drawRect(Brush.verticalGradient(0f to lerp(deep, base, 0.45f), horizon * 0.75f to deep, (horizon + 0.22f).coerceAtMost(1f) to base))
+        // It melts into the page in an S-curve: a straight blend shows a line where it stops.
+        val from = horizon * 0.75f; val to = (horizon + 0.26f).coerceAtMost(1f)
+        val melt = Array(7) { i -> val t = i / 6f; from + (to - from) * t to lerp(deep, base, t * t * (3f - 2f * t)) }
+        drawRect(Brush.verticalGradient(0f to lerp(deep, base, 0.45f), *melt))
         drawRect(Brush.radialGradient(listOf(main.copy(alpha = 0.20f + 0.20f * l), main.copy(alpha = 0.07f + 0.05f * l), Color.Transparent), c, size.width * (0.72f + 0.12f * l)))
         softOval(main.copy(alpha = 0.26f), Offset(size.width / 2f, size.height * horizon), size.width * 1.1f, size.width * 0.32f)
     }
@@ -158,10 +164,11 @@ fun BuddyButton(text: String, colors: BuddyColors, onClick: () -> Unit, modifier
 
 /** Text that appears letter by letter. With animations off it's simply there. */
 @Composable
-fun typed(text: String, motion: Boolean, perLetter: Long = 42): String {
+fun typed(text: String, motion: Boolean, perLetter: Long = 42): AnnotatedString {
     var shown by remember(text) { mutableIntStateOf(if (motion) 0 else text.length) }
     LaunchedEffect(text) { while (shown < text.length) { delay(if (text[shown] in ".…,!?") perLetter * 5 else perLetter); shown++ } }
-    return text.take(shown)
+    // The rest is there but invisible: every word stands in its final place from the first letter on.
+    return remember(text, shown) { buildAnnotatedString { append(text); addStyle(SpanStyle(color = Color.Transparent), shown.coerceAtMost(text.length), text.length) } }
 }
 
 /** "about 2 h 10 min", "about 5 minutes", "any moment now". */

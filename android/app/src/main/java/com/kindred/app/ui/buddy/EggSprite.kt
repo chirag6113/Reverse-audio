@@ -118,10 +118,7 @@ fun EggSprite(
 
     val own = Modifier.requiredSize(height * EGG_RATIO, height)
     Box(modifier.size(height * EGG_RATIO, height), contentAlignment = Alignment.Center) { Box(Modifier.requiredSize(height * 1.5f).patch(), contentAlignment = Alignment.Center) {
-        Canvas(own) {
-            val w = size.width * 0.72f; val h = w * 0.15f; val c = Offset(size.width / 2f, size.height * 0.972f)
-            softOval(Color.Black.copy(alpha = 0.55f), c, w * 1.1f, h * 1.25f)
-        }
+        Canvas(own) { eggShadow() }
         LiveCanvas(
             clock = { motion.frame }, own,
             layer = {
@@ -242,4 +239,10 @@ internal class EggCracks(seed: Int) {
         const val BELT = 28
         val GLOW = listOf(0.16f to 0.10f, 0.09f to 0.14f, 0.04f to 0.24f)
     }
+}
+
+/** What an egg, or the shell that is left of it, throws on the floor it stands on. */
+internal fun DrawScope.eggShadow() {
+    val w = size.width * 0.72f
+    softOval(Color.Black.copy(alpha = 0.55f), Offset(size.width / 2f, size.height * 0.972f), w * 1.1f, w * 0.19f)
 }
