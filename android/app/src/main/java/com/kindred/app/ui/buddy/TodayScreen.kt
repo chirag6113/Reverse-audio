@@ -84,7 +84,8 @@ fun TodayScreen(onBack: () -> Unit, vm: TodayViewModel = hiltViewModel()) {
     val colors = remember(buddy?.egg?.id) { buddy?.egg?.colors?.palette() }
     val waitingFor = remember(state.buddy?.id) { "${buddy?.name ?: "Your buddy"} is getting it ready" }
     Box(Modifier.fillMaxSize()) {
-        if (colors != null) BuddyBackdrop(colors, horizon = 0.42f)
+        val playing = (vm.item as? Load.Ready)?.data?.let { it.kind == "game" && !it.done && vm.gained == null } == true
+        if (colors != null) BuddyBackdrop(colors, horizon = if (playing) 0.8f else 0.34f)
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
             val s = vm.item
             BackBar((s as? Load.Ready)?.data?.title ?: "Today", onBack)
@@ -93,6 +94,12 @@ fun TodayScreen(onBack: () -> Unit, vm: TodayViewModel = hiltViewModel()) {
                 s is Load.Ready && buddy != null && colors != null -> when {
                     s.data.kind == "game" && !s.data.done && vm.gained == null -> Game(s.data, buddy, colors, vm)
                     else -> Moment(s.data, buddy, colors, vm, onBack)
+                }
+                // The first look at a moment can take a few seconds while it is written, so it keeps you company.
+                buddy != null && colors != null -> Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    BuddySprite(buddy.egg.id, buddy.stage.number, 200.dp, glow = colors.glow)
+                    Text("$waitingFor…", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    TypingDots(waitingFor)
                 }
                 else -> LoadingState(label = waitingFor)
             }
@@ -118,8 +125,8 @@ private fun Moment(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: Today
         }
         when (item.kind) {
             "story" -> {
-                Text(item.text, style = SceneStyle, textAlign = TextAlign.Center)
-                if (item.done) { item.answer?.let { Chosen(it, colors) }; Text(item.result.orEmpty(), style = SceneStyle, textAlign = TextAlign.Center) } else {
+                Text(item.text, style = SceneStyle.balanced(), textAlign = TextAlign.Center)
+                if (item.done) { item.answer?.let { Chosen(it, colors) }; Text(item.result.orEmpty(), style = SceneStyle.balanced(), textAlign = TextAlign.Center) } else {
                     item.question?.let { Text(it, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center) }
                     item.options.forEach { Option(it, enabled = !vm.sending) { vm.finish(it) } }
                 }
@@ -137,7 +144,7 @@ private fun Moment(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: Today
             }
             "game" -> Text("That was fun. Same time tomorrow?", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             else -> {
-                Text(item.text, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                Text(item.text, style = MaterialTheme.typography.headlineSmall.balanced(), textAlign = TextAlign.Center)
                 if (item.done) { item.answer?.let { Chosen(it, colors) }; SpeechBubble(item.result.orEmpty(), tail = false) } else {
                     item.options.forEach { Option(it, enabled = !vm.sending) { vm.finish(it) } }
                     var own by rememberSaveable { mutableStateOf("") }
@@ -170,7 +177,7 @@ internal fun Reward(gained: Gained?, buddy: Buddy) {
 }
 
 @Composable
-private fun Chosen(text: String, colors: BuddyColors) = Text("“$text”", style = MaterialTheme.typography.titleMedium, color = colors.main, textAlign = TextAlign.Center)
+private fun Chosen(text: String, colors: BuddyColors) = Text("“$text”", style = MaterialTheme.typography.titleMedium, color = colors.ink(), textAlign = TextAlign.Center)
 
 @Composable
 private fun Option(text: String, enabled: Boolean, onClick: () -> Unit) {

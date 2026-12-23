@@ -24,7 +24,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
-private class Mote(var x: Float, var y: Float, var vx: Float, var vy: Float, val size: Float, val life: Float, val color: Color, val spin: Float, val drag: Float, val gravity: Float, val soft: Boolean) { var age = 0f; var angle = Random.nextFloat() * 360f }
+private class Mote(var x: Float, var y: Float, var vx: Float, var vy: Float, val size: Float, val life: Float, val tone: Int, val spin: Float, val drag: Float, val gravity: Float, val soft: Boolean) { var age = 0f; var angle = Random.nextFloat() * 360f }
 
 /** Lets a screen throw a handful of the creature's own shapes into the air. Positions are fractions of the canvas. */
 @Stable
@@ -48,7 +48,7 @@ fun BuddyParticles(colors: BuddyColors, sparks: Sparks, modifier: Modifier = Mod
             last = t
             wait -= dt
             if (wait <= 0f && motes.count { it.soft } < drifting) { motes += drift(colors); wait = 0.45f }
-            if (sparks.pending.isNotEmpty()) { sparks.pending.forEach { (at, n, force) -> repeat(n) { motes += fling(colors, at, force) } }; sparks.pending.clear() }
+            if (sparks.pending.isNotEmpty()) { sparks.pending.forEach { (at, n, force) -> repeat(n) { motes += fling(at, force) } }; sparks.pending.clear() }
             val each = motes.iterator()
             while (each.hasNext()) {
                 val m = each.next()
@@ -63,7 +63,8 @@ fun BuddyParticles(colors: BuddyColors, sparks: Sparks, modifier: Modifier = Mod
         }
     }
     val shape = remember(colors.spark) { SparkShape(colors.spark) }
-    Canvas(modifier) { tick; motes.forEach { m -> shape.draw(this, m.x, m.y, m.size, m.angle, m.color, fade(m)) } }
+    val tones = remember(colors) { listOf(colors.main, colors.glow, Color(0xFFFFF4DC)) }
+    Canvas(modifier) { tick; motes.forEach { m -> shape.draw(this, m.x, m.y, m.size, m.angle, tones[m.tone], fade(m)) } }
 }
 
 private fun fade(m: Mote): Float { val u = m.age / m.life; return (u * 5f).coerceAtMost(1f) * ((1f - u) * 2.5f).coerceAtMost(1f) * if (m.soft) 0.5f else 1f }
@@ -72,14 +73,14 @@ private fun drift(c: BuddyColors): Mote {
     val falls = c.spark == "leaves"
     return Mote(
         Random.nextFloat(), if (falls) -0.03f else 0.35f + Random.nextFloat() * 0.65f, (Random.nextFloat() - 0.5f) * 0.03f, if (falls) 0.07f + Random.nextFloat() * 0.03f else -0.03f - Random.nextFloat() * 0.045f,
-        0.012f + Random.nextFloat() * 0.018f, 5f + Random.nextFloat() * 5f, if (Random.nextBoolean()) c.main else c.glow, (Random.nextFloat() - 0.5f) * 50f, 0f, 0f, true,
+        0.012f + Random.nextFloat() * 0.018f, 5f + Random.nextFloat() * 5f, Random.nextInt(2), (Random.nextFloat() - 0.5f) * 50f, 0f, 0f, true,
     )
 }
 
-private fun fling(c: BuddyColors, at: Offset, force: Float): Mote {
+private fun fling(at: Offset, force: Float): Mote {
     val a = -PI.toFloat() / 2f + (Random.nextFloat() - 0.5f) * 5.2f
     val v = (0.25f + Random.nextFloat() * 0.5f) * force
-    return Mote(at.x, at.y, cos(a) * v, sin(a) * v, 0.018f + Random.nextFloat() * 0.028f, 0.8f + Random.nextFloat() * 0.9f, listOf(c.main, c.glow, Color(0xFFFFF4DC)).random(), (Random.nextFloat() - 0.5f) * 400f, 1.7f, 0.35f, false)
+    return Mote(at.x, at.y, cos(a) * v, sin(a) * v, 0.018f + Random.nextFloat() * 0.028f, 0.8f + Random.nextFloat() * 0.9f, Random.nextInt(3), (Random.nextFloat() - 0.5f) * 400f, 1.7f, 0.35f, false)
 }
 
 /** hearts, stars, leaves, runes, suns or shards. Paths are made once and scaled. */

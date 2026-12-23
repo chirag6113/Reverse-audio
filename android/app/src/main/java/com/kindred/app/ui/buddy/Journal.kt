@@ -1,5 +1,6 @@
 package com.kindred.app.ui.buddy
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -148,7 +150,7 @@ fun JournalScreen(onBack: () -> Unit, onOpenStory: (String) -> Unit, vm: Journal
                             }
                         }
                         item(key = "filters") {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FILTERS.forEach { (id, name) -> FilterChip(selected = filter == id, onClick = { filter = id }, label = { Text(name, maxLines = 1) }) }
                             }
                         }
@@ -188,7 +190,7 @@ private fun Page(m: BuddyMemory, colors: BuddyColors, name: String, modifier: Mo
     ) {
         Column(Modifier.padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(iconFor(m.kind), null, Modifier.size(22.dp), tint = colors.main)
+                Icon(iconFor(m.kind), null, Modifier.size(22.dp), tint = colors.ink())
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(m.title, style = MaterialTheme.typography.titleMedium)
                     isoMillis(m.createdAt)?.let { Text(DateFormat.getDateInstance(DateFormat.LONG).format(Date(it)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -197,7 +199,7 @@ private fun Page(m: BuddyMemory, colors: BuddyColors, name: String, modifier: Mo
             }
             if (m.text.isNotBlank()) Text(m.text, Modifier.padding(end = 10.dp, top = 6.dp), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onShow, contentPadding = PaddingValues(end = 12.dp)) { Text("Show $name", color = colors.main) }
+                TextButton(onClick = onShow, contentPadding = PaddingValues(end = 12.dp)) { Text("Show $name", color = colors.ink()) }
                 if (onStory != null) TextButton(onClick = onStory) { Text("Open the story") }
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 if (m.canForget) IconButton(onClick = onForget) { Icon(Icons.Outlined.DeleteOutline, "Forget this memory", tint = MaterialTheme.colorScheme.onSurfaceVariant) }

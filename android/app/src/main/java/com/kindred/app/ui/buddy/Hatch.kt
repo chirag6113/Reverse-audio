@@ -195,7 +195,7 @@ fun HatchScreen(vm: BuddyViewModel, onDone: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, enabled = scene == Scene.Cracking, onClickLabel = "Help it out") { help() }) {
-        BuddyBackdrop(colors, light = { (0.6f + 0.4f * cracks.value).coerceAtMost(1f) }, horizon = 0.62f)
+        BuddyBackdrop(colors, light = { (0.6f + 0.4f * cracks.value).coerceAtMost(1f) }, horizon = if (scene == Scene.Naming) 0.43f else 0.72f)
         BuddyParticles(colors, sparks, Modifier.fillMaxSize(), drifting = 12)
         BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             val naming = scene == Scene.Naming
@@ -209,7 +209,6 @@ fun HatchScreen(vm: BuddyViewModel, onDone: () -> Unit) {
                     Text(listOf("It's time.", "Tok. Tok tok.", "There's light in there!", "One more…", "")[taps.coerceAtMost(4)], style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     if (taps < TAPS) Text("Tap to help it out", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (scene == Scene.FirstWord || naming) SpeechBubble(word)
             }
 
             Box(Modifier.align(if (naming) Alignment.TopCenter else Alignment.Center).padding(top = if (naming) 76.dp else 60.dp).size(eggWidth, eggHeight * if (naming) 0.72f else 1f), contentAlignment = Alignment.BottomCenter) {
@@ -249,11 +248,16 @@ fun HatchScreen(vm: BuddyViewModel, onDone: () -> Unit) {
                 }
             }
 
+            // Right above its head, wherever it stands.
+            if (scene == Scene.FirstWord || naming) Box(Modifier.align(if (naming) Alignment.TopCenter else Alignment.Center).padding(top = if (naming) 76.dp else 60.dp).size(eggWidth, eggHeight * if (naming) 0.72f else 1f), contentAlignment = Alignment.BottomCenter) {
+                SpeechBubble(word, Modifier.offset(y = -(eggWidth * 0.87f)))
+            }
+
             AnimatedVisibility(naming, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it / 2 } + fadeIn(), exit = fadeOut()) {
                 var name by rememberSaveable { mutableStateOf("") }
                 fun save() { if (name.isNotBlank()) vm.rename(name.trim()) { onDone() } }
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("It already knows your name. What's its name?", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                    Text("It already knows your name. What's its name?", style = MaterialTheme.typography.titleLarge.balanced(), textAlign = TextAlign.Center)
                     OutlinedTextField(
                         name, { name = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true, isError = vm.problem != null, supportingText = vm.problem?.let { p -> { Text(p) } },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }),

@@ -42,16 +42,16 @@ fun BuddyCard(state: BuddyState, onOpen: () -> Unit, modifier: Modifier = Modifi
         val wash = colors?.main ?: c.primary
         Row(Modifier.background(Brush.horizontalGradient(listOf(wash.copy(alpha = 0.34f), wash.copy(alpha = 0.06f)))).heightIn(min = 112.dp).padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             when {
-                b == null -> Box(Modifier.width(128.dp).heightIn(min = 92.dp), contentAlignment = Alignment.BottomCenter) {
-                    Still("dream", 1, Modifier.size(62.dp, 78.dp).offset(x = (-34).dp).graphicsLayer { rotationZ = -9f })
-                    Still("nature", 1, Modifier.size(62.dp, 78.dp).offset(x = 34.dp).graphicsLayer { rotationZ = 9f })
+                b == null -> Box(Modifier.width(116.dp).heightIn(min = 92.dp), contentAlignment = Alignment.BottomCenter) {
+                    Still("dream", 1, Modifier.size(62.dp, 78.dp).offset(x = (-29).dp).graphicsLayer { rotationZ = -9f })
+                    Still("nature", 1, Modifier.size(62.dp, 78.dp).offset(x = 29.dp).graphicsLayer { rotationZ = 9f })
                     Still("love", 1, Modifier.size(72.dp, 90.dp))
                 }
                 b.hatched -> BuddySprite(b.egg.id, b.stage.number, 104.dp, glow = colors!!.glow, fullSize = true)
                 else -> EggSprite(b.egg.id, colors!!, 96.dp, warmth = { (b.warmth?.value ?: 0) / 100f }, cracks = { nestCracks(b.warmth?.value ?: 0) })
             }
-            Column(Modifier.weight(1f).padding(start = 14.dp, end = 6.dp)) {
-                Text(if (b == null) "Six eggs turned up" else if (b.hatched) b.name else "Your ${b.egg.name}", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 2.dp)) {
+                Text(if (b == null) "Six eggs turned up" else if (b.hatched) b.name else "Your ${b.egg.name}", style = MaterialTheme.typography.titleLarge, maxLines = if (b?.hatched == true) 1 else 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
                         b == null -> "Choose one and find out who's inside."

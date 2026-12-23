@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
@@ -151,57 +150,74 @@ fun EggSprite(
 internal fun DrawScope.drawEgg(f: EggFrames, alpha: Float = 1f) =
     drawImage(f.egg, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, filterQuality = FilterQuality.Medium)
 
-/** The cracks: a zigzag round the middle (where the egg will open) and branches growing out of it. Always the same for the same egg. */
+/** The cracks: a jagged gap round the middle (where the egg will open) and splits running out of it. Always the same for the same egg. */
 internal class EggCracks(seed: Int) {
     private val r = Random(seed)
-    /** Zigzag from left to right, in fractions of the egg's box. */
+    /** The gap from left to right, in fractions of the egg's box. */
     val belt: List<Offset> = List(BELT + 1) { i ->
-        val x = 0.02f + 0.96f * i / BELT
-        Offset(x, 0.47f + (if (i % 2 == 0) 0.032f else -0.032f) * (0.6f + r.nextFloat() * 0.8f) + 0.03f * sin(x * 3.1f))
+        val x = 0.02f + 0.96f * i / BELT + if (i == 0 || i == BELT) 0f else (r.nextFloat() - 0.5f) * 0.028f
+        // Big teeth with small ones on top: straight lines of one size look drawn.
+        val tooth = when (i % 4) { 0 -> -1f; 1 -> 0.15f; 2 -> 1f; else -> -0.1f }
+        Offset(x, 0.47f + 0.030f * tooth * (0.45f + r.nextFloat() * 0.9f) + (r.nextFloat() - 0.5f) * 0.016f + 0.03f * sin(x * 3.1f))
     }
-    private val branches: List<List<Offset>> = List(9) { i ->
-        val from = belt[2 + (i * 5) % (BELT - 3)]
+    /** How far the shell has come apart at each point, 0…1. */
+    private val gap = List(BELT + 1) { 0.35f + r.nextFloat() * 0.65f }
+    private val splits: List<List<Offset>> = List(8) { i ->
+        val from = belt[3 + (i * 7) % (BELT - 5)]
         val up = i % 2 == 0
-        var angle = (if (up) -1.57f else 1.57f) + (r.nextFloat() - 0.5f) * 1.3f
+        val main = (if (up) -1.57f else 1.57f) + (from.x - 0.5f) * (if (up) 1.1f else -1.1f) + (r.nextFloat() - 0.5f) * 0.7f
         var p = from
         buildList {
             add(p)
-            repeat(3 + r.nextInt(2)) { p = Offset(p.x + cos(angle) * 0.055f, p.y + sin(angle) * 0.047f); add(p); angle += (r.nextFloat() - 0.5f) * 1.9f }
+            repeat(4 + r.nextInt(3)) { k ->
+                val a = main + (if (k % 2 == 0) 0.55f else -0.6f) * (0.5f + r.nextFloat())
+                val l = 0.026f + r.nextFloat() * 0.022f
+                p = Offset(p.x + cos(a) * l, p.y + sin(a) * l * EGG_RATIO); add(p)
+            }
         }
     }
-
-    private var size = Size.Zero
-    private var beltPath = Path()
-    private var branchPaths = emptyList<Path>()
     private val part = Path()
-    private val measure = PathMeasure()
-
-    private fun fit(s: Size) {
-        if (s == size) return
-        size = s
-        fun path(points: List<Offset>) = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x * s.width, p.y * s.height) else lineTo(p.x * s.width, p.y * s.height) } }
-        beltPath = path(belt); branchPaths = branches.map(::path)
-    }
 
     fun draw(scope: DrawScope, level: Float, colors: BuddyColors, light: Float) {
         if (level <= 0f) return
-        fit(scope.size)
-        part.reset()
-        // The belt opens from the middle outwards; branches follow one by one.
-        measure.setPath(beltPath, false)
+        val w = scope.size.width; val h = scope.size.height
         val open = (level * 1.15f).coerceAtMost(1f) / 2f
-        measure.getSegment(measure.length * (0.5f - open), measure.length * (0.5f + open), part, true)
-        branchPaths.forEachIndexed { i, p ->
-            val grown = ((level - 0.12f - i * 0.07f) / 0.25f).coerceIn(0f, 1f)
-            if (grown > 0f) { measure.setPath(p, false); measure.getSegment(0f, measure.length * grown, part, true) }
+        // The gap opens from the middle outwards and stays pointed at both ends; splits follow one by one.
+        fun shape(extra: Float) {
+            part.reset()
+            val seen = belt.indices.filter { kotlin.math.abs(belt[it].x - 0.5f) <= open }
+            if (seen.size > 1) {
+                fun half(i: Int) = (0.0035f + 0.0125f * level) * gap[i] * ((open - kotlin.math.abs(belt[i].x - 0.5f)) / 0.16f).coerceIn(0f, 1f) + extra
+                seen.forEachIndexed { n, i -> val p = belt[i]; if (n == 0) part.moveTo(p.x * w, (p.y - half(i)) * h) else part.lineTo(p.x * w, (p.y - half(i)) * h) }
+                seen.asReversed().forEach { i -> val p = belt[i]; part.lineTo(p.x * w, (p.y + half(i)) * h) }
+                part.close()
+            }
+            splits.forEachIndexed { n, s ->
+                if (kotlin.math.abs(s.first().x - 0.5f) > open * 0.9f) return@forEachIndexed
+                val grown = ((level - 0.1f - n * 0.06f) / 0.3f).coerceIn(0f, 1f) * (s.size - 1)
+                val last = grown.toInt()
+                if (grown < 0.3f) return@forEachIndexed
+                val tip = if (last >= s.size - 1) s.last() else s[last] + (s[last + 1] - s[last]) * (grown - last)
+                val points = s.take(last + 1).filterIndexed { k, _ -> k < s.size - 1 }
+                fun half(k: Int) = (0.0025f + 0.0075f * level) * (1f - k / (grown + 0.6f)).coerceAtLeast(0.12f) + extra
+                points.forEachIndexed { k, p -> if (k == 0) part.moveTo((p.x - half(k)) * w, p.y * h) else part.lineTo((p.x - half(k)) * w, p.y * h) }
+                part.lineTo(tip.x * w, tip.y * h + extra * h * (if (tip.y < s.first().y) -1f else 1f))
+                points.indices.reversed().forEach { k -> part.lineTo((points[k].x + half(k)) * w, points[k].y * h) }
+                part.close()
+            }
         }
-        val w = scope.size.width
-        fun line(color: Color, width: Float) = scope.drawPath(part, color, style = Stroke(w * width, cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = BlendMode.SrcAtop)
-        // Light first: wide and soft, then a dark edge, then the bright gap itself.
-        line(colors.main.copy(alpha = 0.10f * light * level + 0.05f), 0.075f)
-        line(colors.glow.copy(alpha = 0.22f * light * level + 0.05f), 0.038f)
-        line(Color(0xFF2A1018).copy(alpha = 0.75f), 0.014f)
-        line(lerp(Color(0xFF3A1822), Color(0xFFFFF8E8), (level * 1.6f).coerceAtMost(1f)).copy(alpha = 0.55f + 0.45f * light), 0.006f + 0.005f * level)
+        // Warm light spilling over the shell, then the dark broken edge, then the light in the gap itself.
+        shape(0f)
+        for ((width, alpha) in GLOW) scope.drawPath(part, colors.glow.copy(alpha = alpha * (0.35f + 0.65f * level) * light), style = Stroke(w * width, cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = BlendMode.SrcAtop)
+        shape(0.0045f)
+        scope.drawPath(part, lerp(colors.deep, Color.Black, 0.55f).copy(alpha = 0.85f), blendMode = BlendMode.SrcAtop)
+        shape(0f)
+        val glow = lerp(colors.glow, colors.main, 0.25f)
+        scope.drawPath(
+            part,
+            Brush.radialGradient(listOf(lerp(glow, Color(0xFFFFFBF0), 0.5f + 0.5f * light), glow, lerp(glow, colors.deep, 0.35f)), Offset(w / 2f, h * 0.48f), w * 0.55f),
+            alpha = 0.55f + 0.45f * level, blendMode = BlendMode.SrcAtop,
+        )
     }
 
     /** Clips to the part of the egg above or below the zigzag. */
@@ -219,5 +235,8 @@ internal class EggCracks(seed: Int) {
 
     private fun lerp(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
 
-    private companion object { const val BELT = 12 }
+    private companion object {
+        const val BELT = 28
+        val GLOW = listOf(0.16f to 0.10f, 0.09f to 0.14f, 0.04f to 0.24f)
+    }
 }

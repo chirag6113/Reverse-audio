@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -62,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.kindred.app.data.Buddy
 import com.kindred.app.data.Today
 import com.kindred.app.data.TodayItem
@@ -121,7 +123,10 @@ fun BuddyHome(
                     }
                     IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Settings for ${buddy.name}") }
                 }
-                Box(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 24.dp), contentAlignment = Alignment.BottomCenter) { SpeechBubble(line) }
+                Box(Modifier.fillMaxWidth().zIndex(1f).heightIn(min = 76.dp).padding(horizontal = 24.dp), contentAlignment = Alignment.BottomCenter) {
+                    // The smaller it is, the lower its head, and the bubble belongs right above it.
+                    SpeechBubble(line, Modifier.offset(y = stage * (1f - 0.98f * ageOf(buddy.stage.number).size)))
+                }
                 Box(
                     Modifier.size(stage).pointerInput(buddy.id) {
                         // Tap: it hops. Hold and stroke: it leans into your hand.
@@ -214,7 +219,7 @@ private fun Moment(item: TodayItem, colors: BuddyColors, onClick: () -> Unit) = 
 internal fun Entry(icon: ImageVector, title: String, body: String, colors: BuddyColors, onClick: () -> Unit, tint: Color? = null) {
     Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.86f), contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(26.dp), tint = tint ?: colors.main)
+            Icon(icon, null, Modifier.size(26.dp), tint = tint ?: colors.ink())
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

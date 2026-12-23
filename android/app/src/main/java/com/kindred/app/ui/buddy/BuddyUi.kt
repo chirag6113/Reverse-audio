@@ -62,6 +62,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -76,6 +78,7 @@ fun BuddyBackdrop(colors: BuddyColors, modifier: Modifier = Modifier, light: () 
     val dark = base.red + base.green + base.blue < 1.5f
     val deep by animateColorAsState(if (dark) lerp(colors.deep, base, 0.35f) else lerp(colors.main, base, 0.62f), tween(600), label = "deep")
     val main by animateColorAsState(colors.main, tween(600), label = "main")
+    val horizon by animateFloatAsState(horizon, tween(500), label = "floor")
     Canvas(modifier.fillMaxSize()) {
         val l = light()
         val c = Offset(size.width / 2f, size.height * horizon * 0.72f)
@@ -86,6 +89,13 @@ fun BuddyBackdrop(colors: BuddyColors, modifier: Modifier = Modifier, light: () 
     }
 }
 
+/** The creature's colour for words and icons, readable on the page in light and dark. */
+@Composable
+fun BuddyColors.ink(): Color = MaterialTheme.colorScheme.background.let { if (it.red + it.green + it.blue < 1.5f) lerp(main, Color.White, 0.22f) else lerp(main, Color.Black, 0.5f) }
+
+/** Lines of about the same length, so one word never ends up alone. */
+fun TextStyle.balanced() = copy(lineBreak = LineBreak.Heading)
+
 /** Something it says, in a bubble with a tail pointing down at it. */
 @Composable
 fun SpeechBubble(text: String, modifier: Modifier = Modifier, tail: Boolean = true) {
@@ -93,7 +103,7 @@ fun SpeechBubble(text: String, modifier: Modifier = Modifier, tail: Boolean = tr
     AnimatedVisibility(text.isNotBlank(), modifier, enter = scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow), initialScale = 0.7f) + fadeIn(), exit = scaleOut(targetScale = 0.9f) + fadeOut()) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
             Surface(shape = RoundedCornerShape(22.dp), color = color, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 2.dp) {
-                Text(text, Modifier.padding(horizontal = 18.dp, vertical = 11.dp).widthIn(max = 300.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+                Text(text, Modifier.padding(horizontal = 18.dp, vertical = 11.dp).widthIn(max = 300.dp), style = MaterialTheme.typography.bodyLarge.balanced(), textAlign = TextAlign.Center)
             }
             if (tail) Canvas(Modifier.size(18.dp, 9.dp)) { drawPath(Path().apply { lineTo(size.width, 0f); lineTo(size.width / 2f, size.height); close() }, color) }
         }

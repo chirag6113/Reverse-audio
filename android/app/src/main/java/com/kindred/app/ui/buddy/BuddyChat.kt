@@ -171,20 +171,23 @@ private fun Chat(buddy: Buddy, messages: List<BuddyMessage>, vm: BuddyChatViewMo
             else -> { puppet.wiggle(0.5f); vm.sounds.call(buddy.egg.id, Call.Chirp, buddy.stage.number, 0.4f) }
         }
     }
-    val rows = messages.size + (if (vm.pending != null) 2 else 0) + (if (vm.problem != null) 1 else 0)
+    // The very first time, it starts: with what it was just saying at home.
+    val hello = remember { if (messages.isEmpty()) buddy.statusLine.ifBlank { "Hi!" } else null }
+    val rows = (if (hello != null) 1 else 0) + messages.size + (if (vm.pending != null) 2 else 0) + (if (vm.problem != null) 1 else 0)
     LaunchedEffect(rows, vm.partial?.length) { if (rows > 0) list.animateScrollToItem(rows - 1, 10_000) }
 
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Box(Modifier.fillMaxSize()) {
-        BuddyBackdrop(colors, horizon = 0.36f)
+        BuddyBackdrop(colors, horizon = if (typing) 0.2f else 0.33f)
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
             BackBar(buddy.name, onBack) { Presence(vm.asleep, connection) }
-            val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             val size by animateDpAsState(if (typing) 92.dp else 200.dp, spring(0.7f, 300f), label = "size")
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 BuddySprite(buddy.egg.id, buddy.stage.number, size, puppet = puppet, tilt = tilt, glow = colors.glow)
                 BuddyParticles(colors, sparks, Modifier.size(size * 1.8f, size), drifting = 3)
             }
             LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                hello?.let { item(key = "hello") { Bubble(it, false, colors) } }
                 items(messages, key = { it.id }) { m -> Bubble(m.text, m.mine, colors) }
                 vm.pending?.let { text ->
                     item(key = "mine") { Bubble(text, true, colors) }

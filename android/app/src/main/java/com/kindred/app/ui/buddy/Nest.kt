@@ -145,7 +145,7 @@ fun Nest(buddy: Buddy, stale: Boolean, vm: BuddyViewModel, onHatch: () -> Unit, 
                 ) { EggSprite(buddy.egg.id, colors, eggHeight, motion = motion, warmth = { warm }, cracks = { nestCracks((warm * 100).toInt()) }, tilt = tilt) }
                 Spacer(Modifier.height(14.dp))
                 AnimatedContent(nestLine(warmth), transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(200)) }, label = "line") {
-                    Text(it, Modifier.fillMaxWidth().padding(horizontal = 28.dp), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                    Text(it, Modifier.fillMaxWidth().padding(horizontal = 28.dp), style = MaterialTheme.typography.titleLarge.balanced(), textAlign = TextAlign.Center)
                 }
                 Spacer(Modifier.height(14.dp))
                 if (warmth.ready) {
@@ -154,7 +154,7 @@ fun Nest(buddy: Buddy, stale: Boolean, vm: BuddyViewModel, onHatch: () -> Unit, 
                     BuddyBar(warm, colors.main, "Warmth, ${warmth.value} percent", height = 10.dp)
                     Text(
                         "Warmth ${warmth.value} of 100 · hatches ${if (timeUntil(warmth.readyAt).startsWith("any")) "any moment now" else "in ${timeUntil(warmth.readyAt)}"}, even while you're away",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodyMedium.balanced(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                     )
                     Way(Icons.Rounded.PanTool, "Hold it close", if (warmth.touchLeft > 0) "Tap or stroke the egg" else "It has had all the touches it needs", warmth.touchLeft == 0, colors, null)
                     Way(Icons.Rounded.Spa, "Whisper a wish", if (warmth.wished) "It heard you, and it will remember" else "It can hear you from inside", warmth.wished, colors) { vm.problem = null; wishing = true }
@@ -192,7 +192,7 @@ private fun Way(icon: ImageVector, title: String, body: String, done: Boolean, c
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f), contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (done) Icons.Rounded.CheckCircle else icon, if (done) "Done" else null, Modifier.size(26.dp), tint = if (done) Color(0xFF8FD6A0) else colors.main)
+            Icon(if (done) Icons.Rounded.CheckCircle else icon, if (done) "Done" else null, Modifier.size(26.dp), tint = if (done) Color(0xFF8FD6A0) else colors.ink())
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

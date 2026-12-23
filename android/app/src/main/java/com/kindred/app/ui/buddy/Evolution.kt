@@ -128,12 +128,12 @@ fun EvolutionScreen(vm: BuddyViewModel, onDone: () -> Unit) {
             Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 28.dp).padding(top = 36.dp).heightIn(min = 120.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
                 if (done) {
                     Text(new.name, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
-                    Text(new.stage.name, style = MaterialTheme.typography.titleLarge, color = colors.main, textAlign = TextAlign.Center)
-                } else Text(typed(lines[line], motion), style = SceneStyle, textAlign = TextAlign.Center)
+                    Text(new.stage.name, style = MaterialTheme.typography.titleLarge, color = colors.ink(), textAlign = TextAlign.Center)
+                } else Text(typed(lines[line], motion), style = SceneStyle.balanced(), textAlign = TextAlign.Center)
             }
             AnimatedVisibility(done, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it / 2 } + fadeIn()) {
                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (new.stage.description.isNotBlank()) Text(new.stage.description, style = SceneStyle, textAlign = TextAlign.Center)
+                    if (new.stage.description.isNotBlank()) Text(new.stage.description, style = SceneStyle.balanced(), textAlign = TextAlign.Center)
                     BuddyButton("Hello, ${new.name}", colors, onDone, Modifier.fillMaxWidth())
                 }
             }
