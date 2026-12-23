@@ -37,28 +37,29 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kindred.app.R
+import com.kindred.app.ui.components.Blinker
 import com.kindred.app.ui.components.DepthShader
+import com.kindred.app.ui.components.Eyes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
-import kotlin.random.Random
 
 /**
  * How Foli looks. Looks with a [face] use the layered rig (body + flapping wings + swaying antennae);
- * looks with a [pose] are one full-body picture.
+ * looks with a [pose] are one full-body picture. Every look with open [eyes] can blink.
  */
-enum class FoliLook(@DrawableRes val face: Int = 0, @DrawableRes val pose: Int = 0, @DrawableRes val depth: Int = R.drawable.foli_rig_depth) {
-    Happy(face = R.drawable.foli_body_happy),
+enum class FoliLook(@DrawableRes val face: Int = 0, @DrawableRes val pose: Int = 0, @DrawableRes val depth: Int = R.drawable.foli_rig_depth, @DrawableRes val eyes: Int = 0) {
+    Happy(face = R.drawable.foli_body_happy, eyes = R.drawable.foli_eyes_happy),
     Laugh(face = R.drawable.foli_body_laugh),
-    Surprised(face = R.drawable.foli_body_surprised),
-    Curious(face = R.drawable.foli_body_curious),
-    Worried(face = R.drawable.foli_body_worried),
-    Wave(pose = R.drawable.foli_pose_wave, depth = R.drawable.foli_pose_wave_depth),
-    Point(pose = R.drawable.foli_pose_point, depth = R.drawable.foli_pose_point_depth),
+    Surprised(face = R.drawable.foli_body_surprised, eyes = R.drawable.foli_eyes_surprised),
+    Curious(face = R.drawable.foli_body_curious, eyes = R.drawable.foli_eyes_curious),
+    Worried(face = R.drawable.foli_body_worried, eyes = R.drawable.foli_eyes_worried),
+    Wave(pose = R.drawable.foli_pose_wave, depth = R.drawable.foli_pose_wave_depth, eyes = R.drawable.foli_eyes_wave),
+    Point(pose = R.drawable.foli_pose_point, depth = R.drawable.foli_pose_point_depth, eyes = R.drawable.foli_eyes_point),
     Cheer(pose = R.drawable.foli_pose_cheer, depth = R.drawable.foli_pose_cheer_depth),
-    Read(pose = R.drawable.foli_pose_read, depth = R.drawable.foli_pose_read_depth),
+    Read(pose = R.drawable.foli_pose_read, depth = R.drawable.foli_pose_read_depth, eyes = R.drawable.foli_eyes_read),
     Sleep(pose = R.drawable.foli_pose_sleep, depth = R.drawable.foli_pose_sleep_depth),
     Love(pose = R.drawable.foli_pose_love, depth = R.drawable.foli_pose_love_depth);
 
@@ -80,18 +81,22 @@ enum class FoliLook(@DrawableRes val face: Int = 0, @DrawableRes val pose: Int =
 internal object FoliArt {
     private val images = mutableStateMapOf<Int, ImageBitmap>()
     private val depths = mutableStateMapOf<Int, Bitmap>()
-    private val rig = listOf(R.drawable.foli_wing_l, R.drawable.foli_wing_r, R.drawable.foli_ant_l, R.drawable.foli_ant_r, R.drawable.foli_body_happy, R.drawable.foli_body_blink)
+    private val lids = mutableStateMapOf<Int, Eyes>()
+    private val rig = listOf(R.drawable.foli_wing_l, R.drawable.foli_wing_r, R.drawable.foli_ant_l, R.drawable.foli_ant_r, R.drawable.foli_body_happy)
 
     operator fun get(@DrawableRes id: Int): ImageBitmap? = images[id]
     fun depth(look: FoliLook): Bitmap? = depths[look.depth]
+    fun eyes(look: FoliLook): Eyes? = lids[look.eyes]
 
     suspend fun load(res: Resources, look: FoliLook) = withContext(Dispatchers.Default) {
         (rig + listOf(look.face, look.pose)).filter { it != 0 && it !in images }.forEach { images[it] = decode(res, it).asImageBitmap() }
         if (look.depth !in depths) depths[look.depth] = decode(res, look.depth)
+        if (look.eyes != 0 && look.eyes !in lids) lids[look.eyes] = Eyes(decode(res, look.eyes).asImageBitmap(), EYES.getValue(look.eyes))
     }
 
     private fun decode(res: Resources, id: Int) =
         BitmapFactory.decodeResource(res, id, BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.ARGB_8888 })
+            .also { it.prepareToDraw() }
 }
 
 /** False when the phone is set to remove animations. */
@@ -109,8 +114,7 @@ private class FoliMotion {
     var flapPhase = 0f
     var flapSpeed = 1.6f
     var flapDepth = 0.26f
-    var blink = 0f // seconds left of the current blink
-    var nextBlink = 2f
+    val lids = Blinker()
     var antennae = 0f
     var antennaeSpeed = 0f
     var squash = 0f // spring: 0 at rest
@@ -128,10 +132,7 @@ private class FoliMotion {
         flapDepth += (wantDepth.coerceAtMost(0.62f) - flapDepth) * ease(dt, 7f)
         flapPhase = (flapPhase + dt * flapSpeed) % 1000f
 
-        if (blink > 0f) blink -= dt else {
-            nextBlink -= dt
-            if (nextBlink <= 0f) { blink = 0.13f; nextBlink = if (Random.nextFloat() < 0.22f) 0.22f else 2.2f + Random.nextFloat() * 3.4f }
-        }
+        lids.step(dt)
         // Antennae are soft: they lag behind any movement and wobble back.
         val pull = (-push.x * 26f + sin(time * 1.7f) * 2.2f - antennae) * 90f - antennaeSpeed * 9f
         antennaeSpeed += pull * dt; antennae = (antennae + antennaeSpeed * dt).coerceIn(-28f, 28f)
@@ -232,7 +233,7 @@ fun FoliSprite(
 }
 
 private fun DrawScope.drawLook(look: FoliLook, m: FoliMotion, alpha: Float) {
-    if (!look.layered) { layer(FoliArt[look.pose], alpha); return }
+    if (!look.layered) { layer(FoliArt[look.pose], alpha); FoliArt.eyes(look)?.draw(this, m.lids.lid, alpha); return }
     val k = size.width / 512f
     val beat = m.flapPhase * 2f * PI.toFloat()
     // A real wingbeat isn't a sine wave: quick down, slower up.
@@ -240,8 +241,8 @@ private fun DrawScope.drawLook(look: FoliLook, m: FoliMotion, alpha: Float) {
     val turn = m.turnX * 0.10f
     wing(FoliArt[R.drawable.foli_wing_l], pivotX = 192f * k, open = 1f - fold + turn, droop = fold * 9f, alpha)
     wing(FoliArt[R.drawable.foli_wing_r], pivotX = 366f * k, open = 1f - fold - turn, droop = -fold * 9f, alpha)
-    val blinking = m.blink > 0f && (look == FoliLook.Happy)
-    layer(FoliArt[if (blinking) R.drawable.foli_body_blink else look.face] ?: FoliArt[R.drawable.foli_body_happy], alpha)
+    layer(FoliArt[look.face] ?: FoliArt[R.drawable.foli_body_happy], alpha)
+    if (FoliArt[look.face] != null) FoliArt.eyes(look)?.draw(this, m.lids.lid, alpha)
     val sway = sin(m.time * 2.3f) * 1.6f
     antenna(FoliArt[R.drawable.foli_ant_l], Offset(252f * k, 134f * k), m.antennae * 0.5f + sway - fold * 5f, alpha)
     antenna(FoliArt[R.drawable.foli_ant_r], Offset(308f * k, 132f * k), m.antennae * 0.5f - sway + fold * 5f, alpha)
@@ -260,3 +261,14 @@ private fun DrawScope.layer(image: ImageBitmap?, alpha: Float) {
 
 /** A still-friendly size for lists, empty states and dialogs. */
 val FoliSmall = 96.dp
+
+/** Where the eyes are (android/art/foli/eyes, written by build.py). */
+private val EYES = mapOf(
+    R.drawable.foli_eyes_happy to intArrayOf(72, 76, 196, 199, 250, 301, 194, 245),
+    R.drawable.foli_eyes_surprised to intArrayOf(74, 78, 192, 198, 248, 298, 193, 246),
+    R.drawable.foli_eyes_curious to intArrayOf(76, 86, 191, 188, 248, 296, 179, 231),
+    R.drawable.foli_eyes_worried to intArrayOf(76, 76, 187, 198, 248, 289, 198, 246),
+    R.drawable.foli_eyes_wave to intArrayOf(74, 80, 213, 199, 250, 313, 194, 246),
+    R.drawable.foli_eyes_point to intArrayOf(76, 78, 134, 169, 215, 219, 197, 249),
+    R.drawable.foli_eyes_read to intArrayOf(72, 76, 218, 249, 298, 317, 244, 294),
+)

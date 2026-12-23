@@ -1,9 +1,10 @@
 """Builds the app's eggs and buddies from the ChatGPT sheets in this folder.
 
 eggs.png      -> egg_<egg>, egg_<egg>_depth                       (384x480, standing on the same line)
-<egg>.png     -> buddy_<egg>_<stage>_{calm,joy,blink,talk,depth}  (stages 2..5, 512x512)
-The sheets hold two pictures per age: calm and laughing. A blink is the calm face with the laughing eyes;
-talking is the calm face with the laughing mouth. So every frame is the same creature in the same place.
+<egg>.png     -> buddy_<egg>_<stage>_{calm,joy,talk,depth}        (stages 2..5, 512x512)
+                 buddy_<egg>_<stage>_eyes                         (the parts for blinking, see ../eyes.py)
+The sheets hold two pictures per age: calm and laughing. Talking is the calm face with the laughing mouth, and
+blinking borrows the laughing eyes' lashes. So every frame is the same creature in the same place.
 Run:  python build.py [eggs love dream ...] [--preview <dir>]     (no names = everything)
 """
 import sys
@@ -15,6 +16,9 @@ from PIL import Image
 from scipy import ndimage as nd
 
 HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE.parent))
+import eyes as lids
+
 OUT = HERE.parent.parent / "app/src/main/res/drawable-nodpi"
 PANEL = HERE.parent.parent.parent / "backend/public/characters"
 EGGS = ["love", "dream", "nature", "mystic", "sunshine", "crystal"]
@@ -176,7 +180,9 @@ def face_masks(calm, joy):
         cv2.ellipse(eye, (int((x0 + x1) / 2), int((y0 + y1) / 2)), (int(rx), int(ry)), 0, 0, 360, 1, -1)
     soft = lambda m: cv2.GaussianBlur(m, (0, 0), 4)
     eye, mouth = soft(eye) * nose * lips, soft(mouth)
-    return eye, mouth * (1 - eye), dict(cx=cx, eye_y=eye_y, gap=gap)
+    avoid = (nose < 0.55) | (mouth > 0.05)  # the calm nose and mouth: blinking never touches them
+    spots = [((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, rx, ry) for b in boxes]
+    return mouth * (1 - eye), dict(cx=cx, eye_y=eye_y, gap=gap, eyes=spots, avoid=avoid)
 
 
 def mix(a, b, m):
@@ -213,6 +219,7 @@ def eggs(preview):
         cell = key(sheet[r * 512:(r + 1) * 512, c * 512 + 3:(c + 1) * 512 - 3])
         fig = max(figures(cell), key=lambda f: (f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
         _, egg, _ = place(fig, W, H, 470, 452, 378 if name == "mystic" else 340)
+        egg = lids.heal(egg)
         save(egg, f"egg_{name}", 90)
         d = inflate(egg[..., 3] > 0.5, 0.6)
         save_depth(d, f"egg_{name}_depth", 144, 180)
@@ -240,18 +247,21 @@ def buddies(preview, names):
             fine, cc = register(figs[col + 4][1], guess, calm)
             joy = sample(figs[col + 4][1], fine)
             sharp = np.clip((s - 1) * 0.9, 0, 0.7)
-            calm, joy = crisp(calm, sharp), crisp(joy, sharp)
-            eye, mouth, face = face_masks(calm, joy)
-            blink, talk = mix(calm, joy, eye), mix(calm, joy, mouth)
+            calm, joy = lids.heal(crisp(calm, sharp)), lids.heal(crisp(joy, sharp))
+            mouth, face = face_masks(calm, joy)
+            talk = mix(calm, joy, mouth)
+            atlas, numbers = lids.build(calm, joy, face["eyes"], face["avoid"])
             alpha = calm[..., 3] > 0.5
             body = cv2.morphologyEx(alpha.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (71, 71))) > 0
             d = np.maximum(inflate(body, 0.55) * 0.7, 0.18 * alpha)
             d = d + 0.24 * bump(face["cx"], face["eye_y"] + face["gap"] * 0.28, face["gap"] * 0.75) + 0.12 * bump(face["cx"], face["eye_y"] + face["gap"] * 0.5, face["gap"] * 0.28)
             base = f"buddy_{name}_{stage}"
-            for frame, c in (("calm", calm), ("joy", joy), ("blink", blink), ("talk", talk)): save(c, f"{base}_{frame}")
+            for frame, c in (("calm", calm), ("joy", joy), ("talk", talk)): save(c, f"{base}_{frame}")
+            save(atlas, f"{base}_eyes", 95)
+            (HERE / "eyes").mkdir(exist_ok=True); (HERE / "eyes" / f"{name}{stage}.txt").write_text(" ".join(map(str, numbers)))
             save_depth(d * alpha, f"{base}_depth")
             print(f"{base}: scale {s:.2f}, match {cc:.3f}, face at {face['cx']:.0f},{face['eye_y']:.0f} gap {face['gap']:.0f}")
-            preview.setdefault(name, []).append((calm, blink, talk, joy))
+            preview.setdefault(name, []).append([lids.blink(calm, atlas, numbers, l) for l in (0, 0.3, 0.6, 1)] + [talk, joy])
 
 
 def main():
@@ -265,7 +275,7 @@ def main():
         def on(c, bg=(0.16, 0.07, 0.12)): return c[..., :3] * c[..., 3:] + np.array(bg) * (1 - c[..., 3:])
         if "eggs" in preview: Image.fromarray((np.hstack([on(e) for e in preview.pop("eggs")]) * 255).astype(np.uint8)).save(to / "eggs.png")
         for name, rows in preview.items():
-            Image.fromarray((np.vstack([np.hstack([on(c) for c in r]) for r in rows]) * 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(to / f"{name}.png")
+            Image.fromarray((np.vstack([np.hstack([on(c) for c in r]) for r in rows]) * 255).astype(np.uint8)).resize((1536, 1024), Image.LANCZOS).save(to / f"{name}.png")
 
 
 if __name__ == "__main__":

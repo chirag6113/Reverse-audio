@@ -1,7 +1,8 @@
 """Builds the app's Foli sprites from the two ChatGPT sheets (faces.png, poses.png).
 
-faces.png -> foli_body_<mood> x6, foli_wing_l/r, foli_ant_l/r   (a layered rig: every part shares one 512 canvas)
+faces.png -> foli_body_<mood> x5, foli_wing_l/r, foli_ant_l/r   (a layered rig: every part shares one 512 canvas)
 poses.png -> foli_pose_<name> x6                                (whole-body pictures)
+Both      -> foli_eyes_<look>: the parts for blinking, for every look with open eyes (see ../eyes.py)
 Both      -> *_depth: a soft greyscale "how close to you" map used for 3D shading and turning.
 Run:  python build.py            (add --preview <dir> to write check images)
 """
@@ -12,7 +13,8 @@ import cv2
 import numpy as np
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).parent))
+sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
+import eyes as lids
 from keying import bbox, cells, key, save
 
 HERE = Path(__file__).parent
@@ -20,6 +22,33 @@ OUT = HERE.parent.parent / "app/src/main/res/drawable-nodpi"
 MOODS = ["happy", "blink", "laugh", "surprised", "curious", "worried"]
 POSES = ["wave", "point", "cheer", "read", "sleep", "love"]
 N = 512
+# Where the open eyes are, left then right: x, y, half width, half height.
+EYES = {
+    "happy": [(232, 240, 31, 33), (334, 236, 31, 33)], "surprised": [(230, 238, 32, 34), (332, 237, 32, 34)],
+    "curious": [(230, 237, 29, 29), (335, 222, 29, 29)], "worried": [(232, 238, 34, 32), (328, 238, 34, 32)],
+    "wave": [(252, 240, 31, 33), (348, 238, 31, 33)], "point": [(174, 207, 27, 32), (257, 240, 32, 34)], "read": [(255, 288, 32, 31), (350, 286, 32, 31)],
+}
+CLOSED = [(227, 248), (335, 247)]  # the closed lashes in the blink picture
+
+
+def closed_for(blink, spots):
+    """The blinking face moved, turned and scaled so its closed eyes lie over the given open ones."""
+    (ax, ay), (bx, by) = CLOSED
+    (cx, cy, _, r1), (dx, dy, _, r2) = spots
+    k = complex(dx - cx, dy - cy) / complex(bx - ax, by - ay)
+    drop = 8 * abs(k)  # lashes close a little below the middle
+    x0, y0 = cx + 0.0, cy + drop
+    m = np.array([[k.real, -k.imag, x0 - k.real * ax + k.imag * ay], [k.imag, k.real, y0 - k.imag * ax - k.real * ay]], np.float32)
+    pre = np.dstack([blink[..., :3] * blink[..., 3:], blink[..., 3]]).astype(np.float32)
+    w = cv2.warpAffine(pre, m, (N, N), flags=cv2.INTER_CUBIC)
+    a = np.clip(w[..., 3:], 0, 1)
+    return np.dstack([np.clip(w[..., :3] / np.maximum(a, 1e-3), 0, 1), a])
+
+
+def save_eyes(name, face, blink):
+    atlas, numbers = lids.build(face, closed_for(blink, EYES[name]), EYES[name], np.zeros((N, N), bool), sure=0.97 if name == "curious" else 0)
+    save(atlas, OUT / f"foli_eyes_{name}.webp")
+    (HERE / "eyes").mkdir(exist_ok=True); (HERE / "eyes" / f"{name}.txt").write_text(" ".join(map(str, numbers)))
 
 
 def soft(mask, px=3):
@@ -118,8 +147,12 @@ def main():
     b_soft = soft(body, 1.6)
     xs = np.arange(N)[None, :].repeat(N, 0)
     wings = np.clip(1 - body - ants, 0, 1)
+    blink = faces[MOODS.index("blink")]
     for i, f in enumerate(faces):
-        save(part(f, b_soft), OUT / f"foli_body_{MOODS[i]}.webp")
+        if MOODS[i] == "blink": continue
+        whole = part(lids.heal(f), b_soft)
+        save(whole, OUT / f"foli_body_{MOODS[i]}.webp")
+        if MOODS[i] in EYES: save_eyes(MOODS[i], whole, blink)
     for side, half in (("l", xs < 278), ("r", xs >= 278)):
         w = extend_under(ref, wings * half, body)
         # Drop stray strands of tummy fur that ended up on the wing's side of the line.
@@ -151,7 +184,9 @@ def main():
         dx, dy = int(round(N / 2 + 20 - (x0 + x1) / 2)), int(round((484 if name != "sleep" else 470) - y1))
         dx = max(-x0, min(dx, N - x1)); dy = max(-y0, min(dy, N - y1))
         out[y0 + dy:y1 + dy, x0 + dx:x1 + dx] = c[y0:y1, x0:x1]
+        out = lids.heal(out)
         save(out, OUT / f"foli_pose_{name}.webp")
+        if name in EYES: save_eyes(name, out, blink)
         save_depth(inflate(out[..., 3], 0.6) * 0.8, f"foli_pose_{name}_depth")
 
     if "--preview" in sys.argv:
@@ -173,7 +208,7 @@ def preview(where):
         for side, p in (("l", (252, 134)), ("r", (308, 132))):
             c.alpha_composite(load(f"foli_ant_{side}").rotate(tilt if side == "l" else -tilt, Image.BICUBIC, center=p))
         return c
-    row1 = [rig("happy"), rig("blink", .8, 5), rig("laugh", .6, -8), rig("surprised", .45, 10)]
+    row1 = [rig("happy"), rig("curious", .8, 5), rig("laugh", .6, -8), rig("surprised", .45, 10)]
     row2 = [bg() for _ in range(4)]
     for r, p in zip(row2, ["wave", "point", "cheer", "sleep"]): r.alpha_composite(load(f"foli_pose_{p}"))
     row3 = [bg(), bg(), load("foli_rig_depth").resize((N, N)), load("foli_pose_wave_depth").resize((N, N))]

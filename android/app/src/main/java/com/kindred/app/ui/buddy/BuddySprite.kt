@@ -21,13 +21,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import com.kindred.app.ui.components.Blinker
 import com.kindred.app.ui.components.DepthShader
 import com.kindred.app.ui.foli.rememberMotionAllowed
 import kotlin.math.abs
@@ -64,8 +64,7 @@ class BuddyPuppet {
     internal var time = Random.nextFloat() * 20f
     private var joyLeft = 0f
     private var talkLeft = 0f
-    internal var blink = 0f
-    private var nextBlink = 1.5f
+    internal val lids = Blinker()
     private var nextIdea = 5f
     internal var lift = 0f // height above the ground, in body heights
     private var liftSpeed = 0f
@@ -92,15 +91,12 @@ class BuddyPuppet {
     fun wiggle(strength: Float = 1f) { leanSpeed += (if (Random.nextBoolean()) 1f else -1f) * 90f * strength; flutter = 1f }
     fun startle() { squashSpeed += 3f; flutter = 1f }
 
-    internal enum class Face { Calm, Joy, Blink, Talk }
+    internal enum class Face { Calm, Joy, Talk }
 
     internal fun step(dt: Float, manner: Manner, age: Age, tilt: Offset) {
         time += dt * manner.tempo
         joyLeft -= dt; talkLeft -= dt
-        if (blink > 0f) blink -= dt else {
-            nextBlink -= dt
-            if (nextBlink <= 0f) { blink = 0.12f; nextBlink = if (Random.nextFloat() < 0.2f) 0.2f else 2.2f + Random.nextFloat() * 3.6f }
-        }
+        lids.step(dt, asleep)
         if (!asleep && finger == null) {
             nextIdea -= dt * manner.tempo
             if (nextIdea <= 0f) {
@@ -131,13 +127,15 @@ class BuddyPuppet {
         turnY += (lookY.coerceIn(-1f, 1f) - turnY) * ease(dt, 5f)
 
         val next = when {
-            asleep -> Face.Blink
-            talkLeft > 0f -> if (sin(time * 31f) + sin(time * 19f) > 0.1f) Face.Talk else if (joyLeft > 0f) Face.Joy else Face.Calm
+            asleep -> Face.Calm
+            talkLeft > 0f -> if (sin(time * 31f) + sin(time * 19f) > 0.1f) Face.Talk else Face.Calm // not Joy: its eyes are shut, they'd flicker with every syllable
             joyLeft > 0f || f != null -> Face.Joy
-            blink > 0f -> Face.Blink
             else -> Face.Calm
         }
-        if (next != face) { before = face; face = next; fade = if ((next == Face.Joy) != (before == Face.Joy) && Face.Talk != next && Face.Talk != before) 0f else 1f }
+        if (next != face) {
+            if (face == Face.Joy) lids.openFromShut()
+            before = face; face = next; fade = if ((next == Face.Joy) != (before == Face.Joy) && Face.Talk != next && Face.Talk != before) 0f else 1f
+        }
         fade = (fade + dt / 0.11f).coerceAtMost(1f)
         frame = time
     }
@@ -217,8 +215,9 @@ fun BuddySprite(
             puppet.frame
             val f = frames ?: return@Canvas
             val filter = white().takeIf { it > 0.01f }?.let { ColorFilter.tint(glow.copy(alpha = it.coerceAtMost(1f)), androidx.compose.ui.graphics.BlendMode.SrcAtop) }
-            if (puppet.fade < 1f) draw(f.of(puppet.before), 1f, filter)
-            draw(f.of(puppet.face), puppet.fade, filter)
+            val lid = if (motion) puppet.lids.lid else if (puppet.asleep) 1f else 0f
+            if (puppet.fade < 1f) draw(f, puppet.before, lid, 1f, filter)
+            draw(f, puppet.face, lid, puppet.fade, filter)
         }
     }
 }
@@ -226,9 +225,10 @@ fun BuddySprite(
 private fun BuddyFrames.of(face: BuddyPuppet.Face) = when (face) {
     BuddyPuppet.Face.Calm -> calm
     BuddyPuppet.Face.Joy -> joy
-    BuddyPuppet.Face.Blink -> blink
     BuddyPuppet.Face.Talk -> talk
 }
 
-private fun DrawScope.draw(image: ImageBitmap, alpha: Float, filter: ColorFilter?) =
-    drawImage(image, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, colorFilter = filter, filterQuality = FilterQuality.Medium)
+private fun DrawScope.draw(frames: BuddyFrames, face: BuddyPuppet.Face, lid: Float, alpha: Float, filter: ColorFilter?) {
+    drawImage(frames.of(face), dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, colorFilter = filter, filterQuality = FilterQuality.Medium)
+    if (face != BuddyPuppet.Face.Joy) frames.eyes.draw(this, lid, alpha, filter)
+}
