@@ -1,55 +1,54 @@
 # Kindred backend
 
-A zero‑dependency Node streaming proxy between the Kindred Android app and a
-**local Ollama model**. It builds the character's persona prompt, calls Ollama's
-`/api/chat` with streaming on, and re‑emits the reply to the app as
-Server‑Sent Events, token by token. No API keys, no cloud, no `npm install`.
+The server behind the Kindred app: stories, accounts, credits, safety, Foli the guide, and the admin panel.
+Node 22.13+ with SQLite built in. One dependency: [`ws`](https://github.com/websockets/ws) for the live chat connection.
 
 ```
-phone app ──POST /chat/stream──▶ backend (this, :8787) ──▶ Ollama (:11434)
-          ◀──── SSE tokens ─────                       ◀── NDJSON stream
+app ──HTTP /v1/*──────▶ backend (:8787) ──▶ Ollama (:11434), the local AI model
+    ◀─WebSocket /v1/ws─▶                └──▶ OpenAI, only if the local model fails and OPENAI_API_KEY is set
+browser ──/admin──────▶
 ```
 
 ## Run it
 
 ```powershell
-ollama pull llama3.2:3b          # once (2.0 GB)
-node backend/server.mjs          # or: cd backend; npm start
-adb reverse tcp:8787 tcp:8787    # lets the phone reach the backend over USB
+ollama pull llama3.2:3b          # once (2 GB)
+cd backend; npm install          # once
+npm run setup-admin              # once: choose the admin panel's password
+npm start
+adb reverse tcp:8787 tcp:8787    # lets a phone on USB reach the backend
 ```
 
-Then open any character in the app and chat.
+Admin panel: http://127.0.0.1:8787/admin
 
 | Env var | Default | Meaning |
 |---|---|---|
-| `PORT` | `8787` | Port the backend listens on (127.0.0.1 only) |
+| `PORT`, `HOST` | `8787`, `127.0.0.1` | Where it listens |
+| `DATA_DIR` | `backend/data` | Database, uploads and the admin account |
 | `OLLAMA_URL` | `http://127.0.0.1:11434` | Where Ollama is |
-| `OLLAMA_MODEL` | `llama3.2:3b` | Any model you've pulled, e.g. `qwen2.5:7b` |
-| `MAX_HISTORY` | `30` | How many past messages go to the model |
+| `OPENAI_API_KEY` | none | Turns the fallback model on. Server only, never in the app or git |
 
-## API
+Models, credits, limits and prompts are changed in the admin panel, not in code.
 
-`POST /chat/stream` with JSON
-`{ "character": {id, name, description, greeting}, "history": [{sender: "USER"|"CHARACTER", text}], "message": "..." }`
-returns `text/event-stream`:
+## Live chat (`/v1/ws`)
 
-- `data: {"t":"<chunk>"}` for each piece of the reply
-- `event: done` when the reply is complete
-- `event: error` with `{"message": "..."}` if Ollama is down or the model isn't pulled
+One WebSocket serves the story chat and Foli's chat. It takes the same `Authorization: Bearer` token and runs the same
+handlers as HTTP, so credits, ages, limits and safety are identical. The message format is at the top of `lib/live.mjs`.
 
-`GET /health` returns `{ ok, model, ollama }` (whether Ollama answered).
+- Words are streamed as the model writes them. The explicit-content check runs on every piece before it is sent.
+- One reply at a time per story, so a double tap or a second phone can't spend two credits on one line.
+- If the phone drops off, the reply is still finished, saved and charged once; the app asks for it when it's back.
+- Limits: 4 connections per player, 20 messages per 10 seconds, 8 KB per message.
+
+## Foli (`lib/companion.mjs`)
+
+`GET /v1/companion/hint` gives a tip for the current screen and `POST /v1/companion/chat` answers messages. Tips and quick
+questions come from real data without the AI. Free text goes to the AI with a list of the stories this player may open;
+a story button appears only if the reply names one of them. Chat is free, with a daily limit (admin → Settings).
+Messages aren't stored, only how many were sent today.
 
 ## Test
 
 ```powershell
-cd backend; npm test             # node:test, uses a fake Ollama, no model needed
+npm test                         # fake model servers, so Ollama isn't needed
 ```
-
-`dev/fake-ollama.mjs` is a stand‑in model for trying the app without Ollama:
-`node backend/dev/fake-ollama.mjs` then run the backend with `OLLAMA_URL=http://127.0.0.1:11435`.
-
-## Swapping providers
-
-Only `server.mjs` knows about Ollama. Pointing the app at a cloud model (Claude,
-OpenAI, …) later means changing the upstream call here; the app and its SSE
-contract stay the same.

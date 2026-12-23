@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS = {
   recent_turns: 8,             // turns sent verbatim; older ones live in the summary
   summary_every: 6,            // refresh the story summary every N turns
   min_turns_per_chapter: 4,    // a chapter (milestone) can't end sooner than this
+  companion_daily_messages: 40, // free chat messages to Foli per player per UTC day
   style_prompt:
     "Write like a light visual novel. Keep the scene to one or two short, simple sentences. " +
     "Keep the character's line natural and under 40 words. Use plain, everyday English.",
@@ -75,6 +76,10 @@ const MIGRATIONS = [
      created_at TEXT NOT NULL);
    CREATE INDEX ai_calls_day ON ai_calls(created_at);
    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+  // v2: how many messages each player sent Foli per UTC day (the messages themselves are not stored)
+  `CREATE TABLE companion_usage (
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (user_id, day));`,
 ];
 
 export function openDb(dataDir, { seed = true } = {}) {

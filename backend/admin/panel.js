@@ -729,7 +729,7 @@ async function viewAi() {
     h("div", { class: "notice" }, h("span", {}, "Primary model: ", h("b", {}, settings.primary_model), ". Fallback: ",
       h("b", {}, settings.fallback_enabled && fallbackKeyConfigured ? settings.fallback_model : "off"),
       fallbackKeyConfigured ? "" : " (no OPENAI_API_KEY on the server)", ". ", h("a", { href: "#/settings" }, "Change in Settings"))),
-    h("div", { class: "card" }, h("h2", {}, "By day"), h("p", { class: "sub" }, "Every model call: story replies and summaries."),
+    h("div", { class: "card" }, h("h2", {}, "By day"), h("p", { class: "sub" }, "Every model call: story replies, summaries and Foli chat."),
       dataTable({
         rows: u.days, empty: "No AI calls in the last 14 days.",
         columns: [
@@ -745,7 +745,7 @@ async function viewAi() {
         rows: u.models, empty: "No calls yet.",
         columns: [
           { label: "Model", cell: (m) => h("code", {}, m.model) },
-          { label: "Purpose", cell: (m) => (m.purpose === "turn" ? "Story replies" : m.purpose === "summary" ? "Memory summaries" : m.purpose) },
+          { label: "Purpose", cell: (m) => (m.purpose === "turn" ? "Story replies" : m.purpose === "summary" ? "Memory summaries" : m.purpose === "companion" ? "Foli chat" : m.purpose) },
           { label: "Calls", num: true, cell: (m) => n(m.calls) },
           { label: "Success", num: true, cell: (m) => `${pct(m.ok, m.calls)}%` },
           { label: "Avg time", num: true, cell: (m) => `${(m.avgMs / 1000).toFixed(1)} s` },
@@ -804,6 +804,7 @@ async function viewSettings() {
         num("recent_turns", "Recent turns sent to the AI", "More = better memory, slower replies.", 2, 30),
         num("summary_every", "Refresh story summary every … replies", "Long-term memory for each story.", 2, 50),
         num("min_turns_per_chapter", "Minimum replies per chapter", "Stops stories rushing to the end.", 1, 30),
+        num("companion_daily_messages", "Foli chat messages per day", "Free messages each player can send the guide. Quick questions don't count. 0 turns free chat off.", 0, 1000),
         text("style_prompt", "Writing style for every story", "Added to every story's AI brief.", true))),
     errorBox,
     h("div", { class: "savebar" }, h("span", { class: "state" }, "Changes apply as soon as you save."), save));

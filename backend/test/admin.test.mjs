@@ -152,3 +152,14 @@ test("the panel page has a strict content security policy", async (t) => {
   assert.match(r.headers.get("content-security-policy"), /default-src 'self'/);
   assert.equal(r.headers.get("x-frame-options"), "DENY");
 });
+
+test("the daily limit for Foli's chat can be changed, within bounds, and applies at once", async (t) => {
+  const s = await start(t);
+  const cookie = await s.adminCookie();
+  const put = (n) => s.call("/admin/api/settings", { method: "PUT", cookie, body: { companion_daily_messages: n } });
+  assert.match((await put(5000)).data.error, /Foli chat messages per day/);
+  assert.equal((await put(0)).status, 200);
+  const token = await s.onboard();
+  const r = await s.call("/v1/companion/chat", { method: "POST", token, body: { message: "hi" } });
+  assert.deepEqual([r.status, r.data.error], [429, "foli_limit"]);
+});

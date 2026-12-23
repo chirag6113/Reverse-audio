@@ -198,12 +198,14 @@ function storyForAdmin(db, id) {
 const SETTING_RULES = {
   signup_credits: [0, 1000], free_credits_daily: [0, 1000], premium_credits_daily: [0, 10000],
   ad_reward_credits: [0, 100], ad_rewards_per_day: [0, 50], recent_turns: [2, 30], summary_every: [2, 50], min_turns_per_chapter: [1, 30],
+  companion_daily_messages: [0, 1000],
 };
 
 const SETTING_LABELS = {
   signup_credits: "Credits for new players", free_credits_daily: "Free credits per day", premium_credits_daily: "Free credits per day for Premium",
   ad_reward_credits: "Credits per ad", ad_rewards_per_day: "Ads per player per day", recent_turns: "Recent turns sent to the AI",
   summary_every: "Summary refresh interval", min_turns_per_chapter: "Minimum replies per chapter",
+  companion_daily_messages: "Foli chat messages per day",
 };
 
 function cleanSettings(b) {
