@@ -8,7 +8,9 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { AdminAuth, COOKIE_NAME, readCookie, sessionCookie, clearedCookie } from "./auth.mjs";
 import { now, tx, getSettings, putSettings, DEFAULT_SETTINGS } from "./db.mjs";
-import { HttpError } from "./api.mjs";
+import { HttpError } from "./errors.mjs";
+import { buddyAdminRoutes } from "./buddy/admin.mjs";
+import { GUILT, ROMANCE } from "./buddy/talk.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PANEL_DIR = path.join(HERE, "..", "admin");
@@ -28,6 +30,7 @@ const ASSETS = {
   "/admin": ["panel.html", "text/html; charset=utf-8"],
   "/admin/": ["panel.html", "text/html; charset=utf-8"],
   "/admin/panel.js": ["panel.js", "text/javascript; charset=utf-8"],
+  "/admin/panel-buddy.js": ["panel-buddy.js", "text/javascript; charset=utf-8"],
   "/admin/panel.css": ["panel.css", "text/css; charset=utf-8"],
 };
 
@@ -198,14 +201,14 @@ function storyForAdmin(db, id) {
 const SETTING_RULES = {
   signup_credits: [0, 1000], free_credits_daily: [0, 1000], premium_credits_daily: [0, 10000],
   ad_reward_credits: [0, 100], ad_rewards_per_day: [0, 50], recent_turns: [2, 30], summary_every: [2, 50], min_turns_per_chapter: [1, 30],
-  companion_daily_messages: [0, 1000],
+  companion_daily_messages: [0, 1000], buddy_daily_messages: [1, 1000], buddy_daily_growth: [0, 10000],
 };
 
 const SETTING_LABELS = {
   signup_credits: "Credits for new players", free_credits_daily: "Free credits per day", premium_credits_daily: "Free credits per day for Premium",
   ad_reward_credits: "Credits per ad", ad_rewards_per_day: "Ads per player per day", recent_turns: "Recent turns sent to the AI",
   summary_every: "Summary refresh interval", min_turns_per_chapter: "Minimum replies per chapter",
-  companion_daily_messages: "Foli chat messages per day",
+  companion_daily_messages: "Foli chat messages per day", buddy_daily_messages: "Buddy chat messages per day", buddy_daily_growth: "Growth per day from small things",
 };
 
 function cleanSettings(b) {
@@ -303,7 +306,9 @@ export function createAdminRoutes(db, cfg, options = {}) {
       const size = 25;
       const total = db.prepare("SELECT COUNT(*) n FROM users WHERE first_name || ' ' || last_name LIKE ? OR id LIKE ?").get(q, q).n;
       const rows = db.prepare(`SELECT u.*, (SELECT COUNT(*) FROM playthroughs p WHERE p.user_id = u.id) AS stories,
-        (SELECT COUNT(*) FROM turns t JOIN playthroughs p ON p.id = t.playthrough_id WHERE p.user_id = u.id AND t.user_text IS NOT NULL) AS turns
+        (SELECT COUNT(*) FROM turns t JOIN playthroughs p ON p.id = t.playthrough_id WHERE p.user_id = u.id AND t.user_text IS NOT NULL) AS turns,
+        (SELECT CASE WHEN c.status = 'egg' THEN e.name ELSE c.name || ' · ' || e.species || ', ' || lower(g.name) END FROM companions c
+          JOIN buddy_eggs e ON e.id = c.egg_id JOIN buddy_stages g ON g.stage = c.stage WHERE c.user_id = u.id AND c.status != 'reset') AS buddy
         FROM users u WHERE first_name || ' ' || last_name LIKE ? OR id LIKE ? ORDER BY last_seen_at DESC LIMIT ? OFFSET ?`)
         .all(q, q, size, (page - 1) * size);
       return {
@@ -311,7 +316,7 @@ export function createAdminRoutes(db, cfg, options = {}) {
         users: rows.map((u) => ({
           id: u.id, name: `${u.first_name} ${u.last_name}`.trim(), birthDate: u.birth_date, gender: u.gender,
           freeCredits: u.free_credits, paidCredits: u.paid_credits, premiumUntil: u.premium_until || null,
-          stories: u.stories, turns: u.turns, createdAt: u.created_at, lastSeenAt: u.last_seen_at,
+          stories: u.stories, turns: u.turns, buddy: u.buddy ?? null, createdAt: u.created_at, lastSeenAt: u.last_seen_at,
         })),
       };
     },
@@ -371,7 +376,7 @@ export function createAdminRoutes(db, cfg, options = {}) {
     "POST /admin/api/images": async (b) => [201, { image: await saveUpload(cfg.dataDir, b.dataBase64) }],
   };
 
-  const compiled = Object.entries(api).map(([key, fn]) => {
+  const compiled = Object.entries({ ...api, ...buddyAdminRoutes(db, { isUnkind: (t) => GUILT.test(t) || ROMANCE.test(t) }) }).map(([key, fn]) => {
     const [method, pattern] = key.split(" ");
     return { method, re: new RegExp("^" + pattern.replace(":id", "([A-Za-z0-9_-]+)") + "$"), fn };
   });

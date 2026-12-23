@@ -29,6 +29,7 @@ const ICONS = {
   stories: "M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z",
   categories: "M3 12V4h8l10 10-8 8z M8 8.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1",
   users: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21a8 8 0 0 1 16 0",
+  companions: "M12 3c4 0 7 5.2 7 10a7 7 0 0 1-14 0c0-4.8 3-10 7-10z M6 12l3 2 3-2.5 3 2.5 3-2",
   reports: "M5 21V4h12l-2.5 4L17 12H5",
   analytics: "M3 20h18 M6 20v-7 M11 20V5 M16 20v-10",
   ai: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z",
@@ -110,6 +111,7 @@ const state = { user: null, openReports: 0, dirty: false };
 
 const ROUTES = [
   ["overview", "Overview"], ["stories", "Stories"], ["categories", "Categories"], ["users", "Users"],
+  ["companions", "Companions"],
   ["reports", "Reports"], ["analytics", "Story analytics"], ["ai", "AI usage"], ["settings", "Settings"],
 ];
 
@@ -121,7 +123,7 @@ function currentRoute() {
 let lastHash = location.hash;
 window.addEventListener("hashchange", async () => {
   if (state.dirty) {
-    const leave = await confirmBox({ title: "Leave without saving?", body: "Your changes to this story will be lost.", ok: "Leave", danger: true });
+    const leave = await confirmBox({ title: "Leave without saving?", body: "Your unsaved changes will be lost.", ok: "Leave", danger: true });
     if (!leave) { history.replaceState(null, "", lastHash || "#/overview"); return; }
     state.dirty = false;
   }
@@ -621,6 +623,7 @@ async function viewUsers() {
             { label: "Stories", num: true, cell: (u) => n(u.stories) },
             { label: "Replies", num: true, cell: (u) => n(u.turns) },
             { label: "Credits", num: true, cell: (u) => h("span", { title: "free today · saved" }, `${n(u.freeCredits)} · ${n(u.paidCredits)}`) },
+            { label: "Buddy", cell: (u) => (u.buddy ? h("span", { class: "small" }, u.buddy) : h("span", { class: "muted" }, "—")) },
             { label: "Premium", cell: (u) => (u.premiumUntil && u.premiumUntil > new Date().toISOString() ? h("span", { class: "pill flag" }, `until ${day(u.premiumUntil)}`) : h("span", { class: "muted" }, "—")) },
             { label: "Last seen", cell: (u) => h("span", { class: "small muted" }, when(u.lastSeenAt)) },
             { label: "", cell: (u) => h("button", { class: "btn small", type: "button", onclick: () => adjust(u) }, "Adjust credits") },
@@ -729,7 +732,7 @@ async function viewAi() {
     h("div", { class: "notice" }, h("span", {}, "Primary model: ", h("b", {}, settings.primary_model), ". Fallback: ",
       h("b", {}, settings.fallback_enabled && fallbackKeyConfigured ? settings.fallback_model : "off"),
       fallbackKeyConfigured ? "" : " (no OPENAI_API_KEY on the server)", ". ", h("a", { href: "#/settings" }, "Change in Settings"))),
-    h("div", { class: "card" }, h("h2", {}, "By day"), h("p", { class: "sub" }, "Every model call: story replies, summaries and Foli chat."),
+    h("div", { class: "card" }, h("h2", {}, "By day"), h("p", { class: "sub" }, "Every model call: story replies, summaries, Foli chat and buddies."),
       dataTable({
         rows: u.days, empty: "No AI calls in the last 14 days.",
         columns: [
@@ -745,7 +748,7 @@ async function viewAi() {
         rows: u.models, empty: "No calls yet.",
         columns: [
           { label: "Model", cell: (m) => h("code", {}, m.model) },
-          { label: "Purpose", cell: (m) => (m.purpose === "turn" ? "Story replies" : m.purpose === "summary" ? "Memory summaries" : m.purpose === "companion" ? "Foli chat" : m.purpose) },
+          { label: "Purpose", cell: (m) => (m.purpose === "turn" ? "Story replies" : m.purpose === "summary" ? "Memory summaries" : m.purpose === "companion" ? "Foli chat" : { buddy: "Buddy chat", buddy_daily: "Buddy's daily stories", buddy_summary: "Buddy memory summaries" }[m.purpose] ?? m.purpose) },
           { label: "Calls", num: true, cell: (m) => n(m.calls) },
           { label: "Success", num: true, cell: (m) => `${pct(m.ok, m.calls)}%` },
           { label: "Avg time", num: true, cell: (m) => `${(m.avgMs / 1000).toFixed(1)} s` },
@@ -805,6 +808,8 @@ async function viewSettings() {
         num("summary_every", "Refresh story summary every … replies", "Long-term memory for each story.", 2, 50),
         num("min_turns_per_chapter", "Minimum replies per chapter", "Stops stories rushing to the end.", 1, 30),
         num("companion_daily_messages", "Foli chat messages per day", "Free messages each player can send the guide. Quick questions don't count. 0 turns free chat off.", 0, 1000),
+        num("buddy_daily_messages", "Buddy chat messages per day", "Free messages each player can send their hatched buddy.", 1, 1000),
+        num("buddy_daily_growth", "Growth per day from small things", "Chatting, small games and short replies stop adding growth at this number. Chapters and endings always count.", 0, 10000),
         text("style_prompt", "Writing style for every story", "Added to every story's AI brief.", true))),
     errorBox,
     h("div", { class: "savebar" }, h("span", { class: "state" }, "Changes apply as soon as you save."), save));
@@ -812,7 +817,7 @@ async function viewSettings() {
 
 const VIEWS = {
   overview: viewOverview, stories: (arg) => (arg ? viewStoryEditor(arg) : viewStories()), categories: viewCategories,
-  users: viewUsers, reports: viewReports, analytics: viewAnalytics, ai: viewAi, settings: viewSettings,
+  users: viewUsers, companions: (arg) => viewCompanions(arg), reports: viewReports, analytics: viewAnalytics, ai: viewAi, settings: viewSettings,
 };
 
 boot();

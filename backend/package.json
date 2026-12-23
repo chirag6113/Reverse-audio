@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.mjs",
-    "test": "node --disable-warning=ExperimentalWarning --test test/story.test.mjs test/admin.test.mjs test/companion.test.mjs test/live.test.mjs test/buddy.test.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test test/story.test.mjs test/admin.test.mjs test/companion.test.mjs test/live.test.mjs test/buddy.test.mjs test/buddy-admin.test.mjs",
     "setup-admin": "node setup-admin.mjs"
   },
   "dependencies": {

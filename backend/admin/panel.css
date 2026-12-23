@@ -244,3 +244,20 @@ dialog[open] { animation: toast-in .18s var(--ease); }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .side, .nav, main { min-width: 0; }
 }
+
+/* Companions */
+.tabs.links { flex-wrap: wrap; margin-bottom: 16px; max-width: 100%; }
+.tabs.links a { padding: 8px 14px; border-radius: 999px; color: var(--muted); font-weight: 600; font-size: 14px; text-decoration: none; }
+.tabs.links a:hover { color: var(--text); }
+.tabs.links a.on { background: var(--variant); color: var(--text); }
+.swatch { display: inline-block; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--outline); }
+.thumb.egg { background: none; object-fit: contain; border-radius: 0; }
+.stats.flat { margin-bottom: 0; }
+.stats.flat .stat { background: var(--surface-2); }
+dialog.wide { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; }
+dialog.wide .buttons { position: sticky; bottom: -24px; background: var(--surface); padding: 12px 0; margin-bottom: -12px; }
+dialog.wide .buttons .grow { flex: 1; }
+dialog.wide .form-grid { margin-top: 16px; }
+dialog.wide input[type=color] { width: 64px; height: 40px; padding: 4px; }
+dialog.wide .list-edit .row select { width: auto; flex: 0 0 150px; }
+@media (max-width: 720px) { dialog.wide .list-edit .row { flex-wrap: wrap; } }
