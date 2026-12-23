@@ -57,7 +57,7 @@ export function attachLive(server, { auth, turn, foli, buddy }, { onChatOpened =
       const id = typeof msg?.id === "string" ? msg.id.slice(0, 40) : "";
       if (!id) return send({ type: "error", id: "", status: 400, error: "invalid", message: "Invalid message." });
 
-      const live = { onPartial: (p) => send(p ? { type: "partial", id, ...p } : { type: "reset", id }) };
+      const live = { onPartial: (p, { again = false } = {}) => send(p ? { type: "partial", id, ...p } : { type: "reset", id, ...(again ? { again } : {}) }) };
       try {
         send({ type: "working", id });
         let out;

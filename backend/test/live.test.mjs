@@ -100,10 +100,13 @@ test("a broken first attempt is cleared and retried; explicit text is never stre
   await c.opened;
   c.send({ type: "turn", id: "b1", playthroughId: id, text: "Hello." });
   await c.until((m) => m.type === "done");
-  assert.ok(c.got.some((m) => m.type === "reset"));
+  // The app keeps its words on screen for a technical retry, but must drop text that isn't allowed.
+  assert.deepEqual(c.got.filter((m) => m.type === "reset").map((m) => m.again), [true]);
   c.send({ type: "turn", id: "b2", playthroughId: id, text: "Go on." });
   const err = await c.until((m) => m.type === "error");
   assert.equal(err.status, 422);
+  const cleared = c.got.filter((m) => m.type === "reset" && m.id === "b2");
+  assert.ok(cleared.length > 0 && cleared.every((m) => !m.again));
   assert.ok(!c.got.some((m) => m.type === "partial" && /explicit|sexual/.test(m.dialogue ?? "")));
   assert.equal((await s.call("/v1/me", { token })).data.user.credits.total, 34);
   c.ws.close();

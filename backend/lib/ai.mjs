@@ -257,8 +257,8 @@ export async function generateTurn(db, cfg, settings, ctx) {
       }
       return { ...turn, model: a.name };
     } catch (e) {
-      ctx.onPartial?.(null); // that attempt didn't work out: clear what was shown so far
-      if (e instanceof AiError) throw e;
+      if (e instanceof AiError) { ctx.onPartial?.(null); throw e; } // not allowed: take back what was shown
+      ctx.onPartial?.(null, { again: true }); // broken output, trying again: the app keeps its words until the new ones catch up
       lastError = e;
       logCall(db, { playthroughId: ctx.playthrough.id, purpose: "turn", model: a.name, ok: false, fallback: a.fallback, ms: Date.now() - started, error: e.message });
     }
@@ -305,7 +305,7 @@ export async function askJson(db, cfg, settings, { purpose, messages, maxTokens 
       logCall(db, { purpose, model: a.name, ok: true, fallback: a.fallback, ms: Date.now() - started });
       return out;
     } catch (e) {
-      onPartial?.(null);
+      onPartial?.(null, { again: true });
       lastError = e;
       logCall(db, { purpose, model: a.name, ok: false, fallback: a.fallback, ms: Date.now() - started, error: e.message });
     }

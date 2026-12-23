@@ -148,7 +148,7 @@ export async function speak(db, cfg, settings, c, user, { about, history = true,
     messages: [{ role: "system", content: buildBuddyPrompt(c, user, x, task) }, ...past, { role: "user", content: message }],
     maxTokens: Math.round(60 + limits.maxChars / 2.6),
     parse: (raw) => parseBuddy(raw, limits),
-    onPartial: onPartial && ((p) => onPartial(p && { reply: safePartial(p.reply ?? "", limits) })),
+    onPartial: onPartial && ((p, how) => onPartial(p && { reply: safePartial(p.reply ?? "", limits) }, how)),
     userMessage: `${c.name} got its words in a knot. Try once more?`,
   });
   for (const m of x.memories) if (words(m.text).filter((w) => words(out.reply).includes(w)).length >= 2) db.prepare("UPDATE buddy_memories SET recalled = recalled + 1, recalled_at = ? WHERE id = ?").run(now(), m.id);
