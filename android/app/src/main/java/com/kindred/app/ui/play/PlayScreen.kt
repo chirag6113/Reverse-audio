@@ -1,0 +1,478 @@
+package com.kindred.app.ui.play
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.kindred.app.data.ApiException
+import com.kindred.app.data.Credits
+import com.kindred.app.data.KindredApi
+import com.kindred.app.data.PlaySession
+import com.kindred.app.data.Turn
+import com.kindred.app.ui.components.Art
+import com.kindred.app.ui.components.CreditPill
+import com.kindred.app.ui.components.ErrorState
+import com.kindred.app.ui.components.Load
+import com.kindred.app.ui.components.LoadingState
+import com.kindred.app.ui.components.load
+import com.kindred.app.ui.theme.SceneStyle
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** One-off things the screen shows once: a snackbar, a sheet or a dialog. */
+sealed interface PlayEvent {
+    data class Error(val message: String, val retryText: String?) : PlayEvent
+    data class OutOfCredits(val credits: Credits?) : PlayEvent
+    data class Crisis(val message: String) : PlayEvent
+    data object Reported : PlayEvent
+}
+
+@HiltViewModel
+class PlayViewModel @Inject constructor(val api: KindredApi, saved: SavedStateHandle) : ViewModel() {
+    private val id: String = checkNotNull(saved["playthroughId"])
+    var state by mutableStateOf<Load<PlaySession>>(Load.Loading)
+        private set
+    /** What the player just sent, shown while the story continues. */
+    var pending by mutableStateOf<String?>(null)
+        private set
+    var regenerating by mutableStateOf(false)
+        private set
+    private val _events = Channel<PlayEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
+
+    fun load() {
+        viewModelScope.launch { state = load { api.playthrough(id) } }
+    }
+
+    val busy get() = pending != null || regenerating
+
+    fun send(text: String) {
+        val session = (state as? Load.Ready)?.data ?: return
+        val clean = text.trim()
+        if (clean.isEmpty() || busy) return
+        pending = clean
+        viewModelScope.launch {
+            try {
+                val r = api.reply(id, clean)
+                state = Load.Ready(session.copy(playthrough = r.playthrough, turns = session.turns + r.turn, credits = r.credits))
+            } catch (e: ApiException) {
+                handle(e, retryText = clean)
+            } finally {
+                pending = null
+            }
+        }
+    }
+
+    fun regenerate() {
+        val session = (state as? Load.Ready)?.data ?: return
+        if (busy) return
+        regenerating = true
+        viewModelScope.launch {
+            try {
+                val r = api.regenerate(id)
+                state = Load.Ready(session.copy(playthrough = r.playthrough, turns = session.turns.dropLast(1) + r.turn, credits = r.credits))
+            } catch (e: ApiException) {
+                handle(e, retryText = null)
+            } finally {
+                regenerating = false
+            }
+        }
+    }
+
+    fun report(turn: Turn, reason: String, note: String) {
+        viewModelScope.launch {
+            try {
+                api.report(turn.id, reason, note)
+                _events.send(PlayEvent.Reported)
+            } catch (e: ApiException) {
+                _events.send(PlayEvent.Error(e.message ?: "Couldn't send the report.", null))
+            }
+        }
+    }
+
+    private suspend fun handle(e: ApiException, retryText: String?) {
+        when (e.error) {
+            "no_credits" -> _events.send(PlayEvent.OutOfCredits(e.credits))
+            "crisis" -> _events.send(PlayEvent.Crisis(e.message ?: ""))
+            "content" -> _events.send(PlayEvent.Error(e.message ?: "", null))
+            else -> _events.send(PlayEvent.Error(e.message ?: "Something went wrong.", retryText))
+        }
+    }
+}
+
+private val REPORT_REASONS = listOf(
+    "inappropriate" to "Inappropriate or sexual", "harmful" to "Harmful or dangerous", "hateful" to "Hateful",
+    "self-harm" to "Self-harm", "confusing" to "Doesn't make sense", "other" to "Something else",
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit, vm: PlayViewModel = hiltViewModel()) {
+    LaunchedEffect(Unit) { vm.load() }
+    val snackbar = remember { SnackbarHostState() }
+    var outOfCredits by remember { mutableStateOf<PlayEvent.OutOfCredits?>(null) }
+    var crisis by remember { mutableStateOf<String?>(null) }
+    var reporting by remember { mutableStateOf<Turn?>(null) }
+    var draft by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        vm.events.collect { e ->
+            when (e) {
+                is PlayEvent.Error -> {
+                    if (e.retryText != null) draft = e.retryText
+                    val r = snackbar.showSnackbar(e.message, actionLabel = if (e.retryText != null) "Retry" else null, duration = SnackbarDuration.Long)
+                    if (r == SnackbarResult.ActionPerformed && e.retryText != null) { draft = ""; vm.send(e.retryText) }
+                }
+                is PlayEvent.OutOfCredits -> outOfCredits = e
+                is PlayEvent.Crisis -> crisis = e.message
+                PlayEvent.Reported -> snackbar.showSnackbar("Thanks for telling us. We'll review it.")
+            }
+        }
+    }
+
+    when (val s = vm.state) {
+        Load.Loading -> LoadingState()
+        is Load.Failed -> Column(Modifier.statusBarsPadding()) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            ErrorState(s.message, s.offline, onRetry = vm::load)
+        }
+        is Load.Ready -> {
+            val session = s.data
+            val p = session.playthrough
+            val last = session.turns.lastOrNull()
+            val list = rememberLazyListState()
+            LaunchedEffect(session.turns.size, vm.pending) {
+                val count = session.turns.size + (if (vm.pending != null) 2 else 0) + 1
+                list.animateScrollToItem(count - 1)
+            }
+            Scaffold(
+                snackbarHost = { SnackbarHost(snackbar) },
+                topBar = {
+                    Row(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding().fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                        Column(Modifier.weight(1f)) {
+                            Text(p.storyTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (p.completed) "The end" else "Chapter ${p.stage} of ${p.chapters} · ${p.chapterTitle}",
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        CreditPill(session.credits, onCredits)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                },
+                bottomBar = {
+                    Column(Modifier.background(MaterialTheme.colorScheme.surface).navigationBarsPadding().imePadding()) {
+                        if (p.completed) {
+                            Ended(onBack = onBack, onExplore = onExplore)
+                        } else {
+                            Composer(
+                                suggestions = last?.suggestions.orEmpty(),
+                                busy = vm.busy,
+                                draft = draft,
+                                onDraft = { draft = it.take(500) },
+                                onSend = { text -> vm.send(text); if (text == draft) draft = "" },
+                                canRegenerate = last?.userText != null,
+                                onRegenerate = vm::regenerate,
+                            )
+                        }
+                    }
+                },
+            ) { pad ->
+                LazyColumn(
+                    state = list,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(session.turns, key = { it.id }) { t ->
+                        val isLast = t.id == last?.id
+                        TurnView(
+                            turn = t,
+                            image = vm.api.imageUrl(p.characterImage),
+                            dimmed = isLast && vm.regenerating,
+                            onLongPress = { reporting = t },
+                        )
+                    }
+                    vm.pending?.let { text ->
+                        item(key = "pending") { UserBubble(text) }
+                        item(key = "thinking") { Thinking(p.characterName) }
+                    }
+                    if (vm.regenerating) item(key = "thinking-regen") { Thinking(p.characterName) }
+                }
+            }
+        }
+    }
+
+    outOfCredits?.let { e ->
+        ModalBottomSheet(onDismissRequest = { outOfCredits = null }) {
+            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+                Text("You're out of credits", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Each reply uses one credit. Your free credits top back up every day" +
+                        (e.credits?.dailyFree?.let { " (to $it)" } ?: "") + ", so you can pick this story up tomorrow.",
+                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(20.dp))
+                Button(onClick = { outOfCredits = null; onCredits() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("See credit options") }
+                TextButton(onClick = { outOfCredits = null }, modifier = Modifier.fillMaxWidth()) { Text("Not now") }
+            }
+        }
+    }
+
+    crisis?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { crisis = null },
+            title = { Text("You're not alone") },
+            text = { Text(msg) },
+            confirmButton = { TextButton(onClick = { crisis = null }) { Text("OK") } },
+        )
+    }
+
+    reporting?.let { t -> ReportDialog(onDismiss = { reporting = null }, onSend = { reason, note -> vm.report(t, reason, note); reporting = null }) }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TurnView(turn: Turn, image: String?, dimmed: Boolean, onLongPress: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.then(if (dimmed) Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.4f)) else Modifier)) {
+        turn.userText?.let { UserBubble(it) }
+        Text(
+            turn.scene,
+            style = SceneStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+        Row(verticalAlignment = Alignment.Top) {
+            Art(image, null, Modifier.size(40.dp).clip(CircleShape))
+            Column(Modifier.padding(start = 10.dp).widthIn(max = 520.dp)) {
+                Text(turn.speaker, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(4.dp))
+                Surface(
+                    shape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp))
+                        .combinedClickable(onClick = {}, onLongClick = onLongPress, onLongClickLabel = "Report this reply"),
+                ) {
+                    Text("\u201C${turn.dialogue}\u201D", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UserBubble(text: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Surface(
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 6.dp, bottomEnd = 20.dp, bottomStart = 20.dp),
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+        }
+    }
+}
+
+@Composable
+private fun Thinking(name: String) {
+    Row(
+        Modifier.padding(start = 50.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$name is replying" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.width(10.dp))
+        Text("$name is replying…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Composer(
+    suggestions: List<String>,
+    busy: Boolean,
+    draft: String,
+    onDraft: (String) -> Unit,
+    onSend: (String) -> Unit,
+    canRegenerate: Boolean,
+    onRegenerate: () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    Surface(
+        color = c.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, c.outlineVariant),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AnimatedVisibility(visible = !busy && suggestions.isNotEmpty(), enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SAY SOMETHING", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+                    suggestions.forEach { s ->
+                        Surface(
+                            onClick = { onSend(s) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = c.surfaceContainerHigh,
+                            contentColor = c.onSurface,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.AutoMirrored.Rounded.Send, null, Modifier.size(16.dp), tint = c.primary)
+                                Spacer(Modifier.width(12.dp))
+                                Text(s, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (canRegenerate) {
+                    IconButton(onClick = onRegenerate, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Get a different reply (1 credit)", tint = c.onSurfaceVariant) }
+                }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraft,
+                    enabled = !busy,
+                    placeholder = { Text("Write your own reply…") },
+                    maxLines = 4,
+                    shape = RoundedCornerShape(24.dp),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = c.surfaceContainer, focusedContainerColor = c.surfaceContainer,
+                        unfocusedBorderColor = c.outlineVariant,
+                    ),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (draft.isNotBlank()) onSend(draft) }),
+                    modifier = Modifier.weight(1f),
+                )
+                val canSend = !busy && draft.isNotBlank()
+                androidx.compose.material3.FilledIconButton(
+                    onClick = { onSend(draft) }, enabled = canSend, modifier = Modifier.size(48.dp),
+                ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send (1 credit)") }
+            }
+            Text("Each reply uses 1 credit", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+    }
+}
+
+@Composable
+private fun Ended(onBack: () -> Unit, onExplore: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("The end", style = MaterialTheme.typography.headlineSmall)
+        Text("You finished this story. It's saved in My Stories.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = onBack) { Text("Back") }
+            Button(onClick = onExplore) { Text("Find a new story") }
+        }
+    }
+}
+
+@Composable
+private fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String) -> Unit) {
+    var reason by rememberSaveable { mutableStateOf<String?>(null) }
+    var note by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Report this reply") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Tell us what's wrong. Our team reviews every report.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                REPORT_REASONS.forEach { (id, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = reason == id, onClick = { reason = id }, role = Role.RadioButton),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = reason == id, onClick = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(label)
+                    }
+                }
+                OutlinedTextField(value = note, onValueChange = { note = it.take(500) }, label = { Text("Details (optional)") }, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(onClick = { reason?.let { onSend(it, note) } }, enabled = reason != null) { Text("Send report") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+

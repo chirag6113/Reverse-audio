@@ -1,0 +1,266 @@
+package com.kindred.app.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.kindred.app.data.Credits
+import com.kindred.app.data.Playthrough
+import com.kindred.app.data.Story
+
+/** Portrait/cover art from the backend, cached by Coil; a calm placeholder while loading or offline. */
+@Composable
+fun Art(url: String?, contentDescription: String?, modifier: Modifier = Modifier) {
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        if (url != null) {
+            AsyncImage(model = url, contentDescription = contentDescription, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(Icons.Outlined.AutoStories, null, Modifier.align(Alignment.Center).size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Tall cover card for horizontal shelves. */
+@Composable
+fun StoryCover(story: Story, imageUrl: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .width(148.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClickLabel = "Open ${story.title}", role = Role.Button, onClick = onClick),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(20.dp))) {
+            Art(imageUrl, null, Modifier.fillMaxSize())
+            if (story.mature || story.premium) {
+                Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (story.mature) Tag("18+")
+                    if (story.premium) Tag("Premium")
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(story.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(story.category.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+/** Wide row used in lists (explore, favorites). */
+@Composable
+fun StoryRow(story: Story, imageUrl: String?, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClickLabel = "Open ${story.title}", onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Art(imageUrl, null, Modifier.size(width = 76.dp, height = 100.dp).clip(RoundedCornerShape(16.dp)))
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text(story.category.name.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            Text(story.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(story.tagline, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (story.mature) Tag("18+")
+                if (story.premium) Tag("Premium")
+                if (story.chapters > 0) Text("${story.chapters} chapters", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** A story in progress, with chapter progress. */
+@Composable
+fun ProgressRow(p: Playthrough, imageUrl: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClickLabel = "Continue ${p.storyTitle}", onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Art(imageUrl, null, Modifier.size(56.dp).clip(CircleShape))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(p.storyTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (p.completed) "Finished · as ${p.playerName}" else "Chapter ${p.stage} of ${p.chapters} · ${p.chapterTitle}",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { if (p.completed) 1f else (p.stage - 1f + 0.5f) / p.chapters.coerceAtLeast(1) },
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                color = MaterialTheme.colorScheme.tertiary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                drawStopIndicator = {},
+            )
+        }
+    }
+}
+
+@Composable
+fun Tag(text: String) {
+    Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.55f), contentColor = Color.White) {
+        Text(text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+    }
+}
+
+@Composable
+fun SectionHeader(title: String, modifier: Modifier = Modifier, subtitle: String? = null) {
+    Column(modifier.padding(horizontal = 20.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge)
+        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Shows the credit balance; tapping opens the credits screen. */
+@Composable
+fun CreditPill(credits: Credits?, onClick: () -> Unit) {
+    val label = credits?.let { "${it.total} credits" } ?: "Credits"
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label. Open credits" },
+    ) {
+        Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Bolt, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
+            Spacer(Modifier.width(6.dp))
+            Text(credits?.total?.toString() ?: "–", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** The one "special" surface: a wine-to-plum gradient card for balances and highlights. */
+@Composable
+fun GlowCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(28.dp)
+    val brush = Brush.linearGradient(listOf(c.primaryContainer, c.surfaceContainerHigh))
+    Surface(
+        onClick = onClick ?: {},
+        enabled = onClick != null,
+        shape = shape,
+        color = Color.Transparent,
+        contentColor = c.onSurface,
+        border = BorderStroke(1.dp, c.outlineVariant),
+        modifier = modifier,
+    ) {
+        Box(Modifier.background(brush)) { content() }
+    }
+}
+
+/** Initial in a coral-to-rose circle. */
+@Composable
+fun InitialAvatar(name: String, size: androidx.compose.ui.unit.Dp = 64.dp) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(c.primary, c.secondary))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(name.take(1).uppercase(), style = MaterialTheme.typography.headlineSmall, color = c.onPrimary)
+    }
+}
+
+@Composable
+fun LoadingState(modifier: Modifier = Modifier, label: String = "Loading…") {
+    Box(modifier.fillMaxSize().semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
+    }
+}
+
+/** Error/offline/empty states share one calm layout: icon, message, optional action. */
+@Composable
+fun MessageState(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Icons.Outlined.ErrorOutline,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
+    secondary: String? = null,
+    onSecondary: (() -> Unit)? = null,
+) {
+    Column(
+        modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 360.dp))
+        if (action != null && onAction != null) {
+            Spacer(Modifier.height(20.dp))
+            Button(onClick = onAction) { Text(action) }
+        }
+        if (secondary != null && onSecondary != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onSecondary) { Text(secondary) }
+        }
+    }
+}
+
+@Composable
+fun ErrorState(message: String, offline: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    MessageState(
+        title = if (offline) "You're offline" else "Something went wrong",
+        body = message,
+        icon = if (offline) Icons.Outlined.CloudOff else Icons.Outlined.ErrorOutline,
+        action = "Try again",
+        onAction = onRetry,
+        modifier = modifier,
+    )
+}
+
+/** Soft gradient used under text on artwork. */
+fun scrim(): Brush = Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.25f), 1f to Color.Black.copy(alpha = 0.85f))

@@ -1,0 +1,53 @@
+# Progress
+
+Running log so a new session can pick up where the last one stopped.
+
+## Direction
+
+**The proposals are the spec** (`Proposal_1_App_Concept_and_Business.pdf`, `Proposal_2_Detailed_App_and_Technical.pdf`,
+given by the user on 2026-12-22): an AI interactive-story app. The player picks a story, picks a role and a name, and
+each turn gets a short scene, the character's line, 2–3 suggested replies or their own reply. This replaced the Stage 1
+"memory notebook" chat direction in `docs/PRODUCT.md`, which is kept for history only.
+The user asked to build without stopping for approval between stages.
+
+## Done (2026-12-23)
+
+| Part | Where | State |
+|---|---|---|
+| Story backend | `backend/` | Committed. Onboarding with age rules (under 13 refused, 18+ stories hidden and blocked on the server), home/explore/story/favourites, playthroughs, credits (free daily + saved, charged only after a good reply, in a transaction), reports, account deletion, rolling summary memory. 27 tests pass. |
+| Story AI | `backend/lib/ai.mjs` | Committed. Local Ollama (`llama3.2:3b`) first, OpenAI fallback only on technical failure and only if `OPENAI_API_KEY` is set. Structured JSON checked on the server; chapters can't advance faster than `min_turns_per_chapter`. Keyword moderation on input and output; crisis message for self-harm. |
+| Android app | `android/` | Committed (d9cf624). Onboarding, Home, Explore, Story details + role picker, Roleplay, My stories, Profile (preferences, privacy, delete account), Credits. 4 unit tests pass. Run on the Vivo phone; screenshots in `android/screenshots/v2/`. |
+| Admin panel | `backend/admin/` | Committed (1909e77). Overview, Stories + editor, Categories, Users (credit adjustments), Reports (bulk), Story analytics, AI usage, Settings. Checked in a browser against a copy of the data. |
+
+## Tested how
+
+- Backend: `npm test` in `backend/` (node:test, fake model servers).
+- Real model: played 2 stories × 4 turns against llama3.2:3b. Replies ~2.3–2.7 s on this PC.
+- Android: `gradlew :app:testDebugUnitTest :app:assembleDebug`, then onboarding → story → suggested reply → own reply on the phone.
+- Admin: created a story (server rejected a missing field with a clear message), saved, uploaded an image (SVG refused), deleted it, resolved a report, adjusted credits, rejected an out-of-range setting.
+
+## Not done / known weaknesses (honest list)
+
+- **Purchases and subscriptions**: no Google Play Billing. The Credits screen says buying isn't live. Needs a Play Console app, products and a service account for server-side receipt checks.
+- **Rewarded ads**: no AdMob. Settings are stored but marked "not live". Needs AdMob and server-side reward verification (can't reach a localhost server).
+- **Firebase Analytics / Crashlytics**: not added (needs `google-services.json`).
+- **Purchase / subscription / ad reports in admin**: not built, because there's no purchase data to report on.
+- **Database**: SQLite (`node:sqlite`), not PostgreSQL.
+- **Moderation**: keyword rules only; no moderation model.
+- **Small-model quality**: llama3.2:3b sometimes writes a suggestion in the character's voice instead of the player's, and the first attempt sometimes loops ("token repeat limit") — the retry usually succeeds, adding ~10 s. A bigger local model would fix both.
+- **Regenerate** on the phone: tested by the backend tests, not tapped on the phone this session.
+- **Not deployed**: runs on this PC; the phone reaches it through `adb reverse`. A real server needs HTTPS and a public host.
+- **Languages**: English only.
+
+## How to run
+
+1. `ollama serve` (with `llama3.2:3b` pulled).
+2. `cd backend && npm start` (port 8787). First time only: `npm run setup-admin` to create the admin account — choose your own password.
+3. Admin panel: http://127.0.0.1:8787/admin
+4. Phone: `adb reverse tcp:8787 tcp:8787`, then install `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+## Environment notes
+
+- Ollama 0.40.24 with `llama3.2:3b` on the dev PC.
+- JDK 17 at `C:/Users/Admin/.jdks/ms-17.0.17`; Gradle 8.11.1 wrapper.
+- gstack 1.113.1.0 installed globally (`~/.claude/skills/gstack`) with its two default hooks; settings backup at `~/.claude/settings.json.bak-before-gstack`.

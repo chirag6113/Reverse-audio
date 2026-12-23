@@ -1,0 +1,15 @@
+{
+  "name": "kindred-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Kindred story backend: app API, admin panel, AI story engine (local model + OpenAI fallback)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test test/story.test.mjs test/admin.test.mjs",
+    "setup-admin": "node setup-admin.mjs"
+  }
+}
