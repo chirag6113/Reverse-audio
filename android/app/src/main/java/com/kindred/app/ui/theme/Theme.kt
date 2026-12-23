@@ -46,6 +46,8 @@ private val Dark = darkColorScheme(
     surfaceContainerLowest = Color(0xFF10060B), surfaceContainerLow = Color(0xFF1D0F17),
     surfaceContainer = Color(0xFF23131C), surfaceContainerHigh = Color(0xFF2D1A25), surfaceContainerHighest = Color(0xFF382430),
     outline = Color(0xFF8F7882), outlineVariant = Color(0xFF47303B),
+    // Pop-up messages, in the app's own colours instead of the default grey.
+    inverseSurface = Color(0xFF47303B), inverseOnSurface = Color(0xFFF7EDEF), inversePrimary = Color(0xFFFF8F7E),
     error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
 )
 

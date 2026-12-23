@@ -82,7 +82,7 @@ fun LibraryScreen(onContinue: (String) -> Unit, onOpenStory: (String) -> Unit, o
                 is Load.Failed -> ErrorState(f.message, f.offline, onRetry = { vm.load(2) })
                 is Load.Ready -> if (f.data.isEmpty()) {
                     MessageState("No favourites yet", "Tap the heart on a story to save it here.", icon = Icons.Outlined.FavoriteBorder, action = "Explore stories", onAction = onExplore)
-                } else LazyColumn(contentPadding = PaddingValues(20.dp)) {
+                } else LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 96.dp)) {
                     items(f.data, key = { it.id }) { s -> StoryRow(s, vm.api.imageUrl(s.cover), onClick = { onOpenStory(s.id) }) }
                 }
             }
@@ -102,7 +102,7 @@ private fun Progress(
         Load.Loading -> LoadingState()
         is Load.Failed -> ErrorState(state.message, state.offline, onRetry = retry)
         is Load.Ready -> if (state.data.isEmpty()) empty() else LazyColumn(
-            contentPadding = PaddingValues(20.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(state.data, key = { it.id }) { p -> ProgressRow(p, vm.api.imageUrl(p.characterImage), onClick = { onOpen(p.id) }) }

@@ -52,13 +52,15 @@ import com.kindred.app.ui.components.SectionHeader
 import com.kindred.app.ui.components.StoryCover
 import com.kindred.app.ui.components.load
 import com.kindred.app.ui.components.scrim
+import com.kindred.app.ui.foli.FoliEvent
+import com.kindred.app.ui.foli.FoliGuide
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import javax.inject.Inject
 
 @HiltViewModel
-class HomeViewModel @Inject constructor(val api: KindredApi) : ViewModel() {
+class HomeViewModel @Inject constructor(val api: KindredApi, private val foli: FoliGuide) : ViewModel() {
     var state by mutableStateOf<Load<Home>>(Load.Loading)
         private set
     var refreshing by mutableStateOf(false)
@@ -71,6 +73,7 @@ class HomeViewModel @Inject constructor(val api: KindredApi) : ViewModel() {
             // A failed refresh keeps the last good home on screen instead of an error page.
             state = if (r is Load.Failed && state is Load.Ready && !r.signedOut) state else r
             refreshing = false
+            if (pull && r is Load.Ready) foli.tell(FoliEvent.Refreshed)
         }
     }
 }
@@ -100,7 +103,7 @@ fun HomeScreen(
         is Load.Ready -> PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.load(pull = true) }, modifier = Modifier.fillMaxSize()) {
             val home = s.data
             val img = vm.api::imageUrl
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
                 item {
                     Row(
                         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 12.dp),

@@ -111,7 +111,13 @@ data class Home(
 data class StoryDetails(val story: Story, val progress: Playthrough? = null, val locked: Boolean = false)
 
 @Serializable
-data class PlaySession(val playthrough: Playthrough, val turns: List<Turn>, val credits: Credits)
+data class PlaySession(
+    val playthrough: Playthrough,
+    val turns: List<Turn>,
+    val credits: Credits,
+    /** The server is still writing the last reply (e.g. you left mid-answer and came back). */
+    val busy: Boolean = false,
+)
 
 @Serializable
 data class TurnResult(val turn: Turn, val playthrough: Playthrough, val credits: Credits)
@@ -134,3 +140,19 @@ data class OnboardingRequest(
     val genres: List<String>,
     val preferredCharacters: List<String>,
 )
+
+// ----- Foli, the guide -----
+
+/** Something Foli offers to do: open_story, continue_story (with [id]), explore, credits, profile or chat. */
+@Serializable
+data class FoliAction(val type: String, val label: String, val id: String = "")
+
+@Serializable
+data class FoliHint(val id: String, val mood: String = "happy", val text: String, val action: FoliAction? = null)
+
+@Serializable
+data class FoliReply(val reply: String, val mood: String = "happy", val action: FoliAction? = null, val left: Int = 0)
+
+/** One line of the chat with Foli. [from] is "me" or "foli". */
+@Serializable
+data class FoliLine(val from: String, val text: String)

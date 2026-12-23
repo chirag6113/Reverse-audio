@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -78,21 +80,32 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewModelScope
 import com.kindred.app.data.ApiException
+import com.kindred.app.data.ChatRepository
 import com.kindred.app.data.Credits
 import com.kindred.app.data.KindredApi
+import com.kindred.app.data.LivePartial
+import com.kindred.app.data.LiveStatus
 import com.kindred.app.data.PlaySession
 import com.kindred.app.data.Turn
+import com.kindred.app.data.TurnResult
 import com.kindred.app.ui.components.Art
 import com.kindred.app.ui.components.CreditPill
 import com.kindred.app.ui.components.ErrorState
 import com.kindred.app.ui.components.Load
 import com.kindred.app.ui.components.LoadingState
+import com.kindred.app.ui.components.TypingDots
 import com.kindred.app.ui.components.load
+import com.kindred.app.ui.foli.FoliEvent
+import com.kindred.app.ui.foli.FoliGuide
+import com.kindred.app.ui.foli.LocalFoli
+import com.kindred.app.ui.foli.foliSeat
 import com.kindred.app.ui.theme.SceneStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -106,7 +119,12 @@ sealed interface PlayEvent {
 }
 
 @HiltViewModel
-class PlayViewModel @Inject constructor(val api: KindredApi, saved: SavedStateHandle) : ViewModel() {
+class PlayViewModel @Inject constructor(
+    val api: KindredApi,
+    private val chat: ChatRepository,
+    private val foli: FoliGuide,
+    saved: SavedStateHandle,
+) : ViewModel() {
     private val id: String = checkNotNull(saved["playthroughId"])
     var state by mutableStateOf<Load<PlaySession>>(Load.Loading)
         private set
@@ -118,8 +136,23 @@ class PlayViewModel @Inject constructor(val api: KindredApi, saved: SavedStateHa
     private val _events = Channel<PlayEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
+    /** The reply as it's being written. Null until the first words arrive. */
+    var partial by mutableStateOf<LivePartial?>(null)
+        private set
+    val connection get() = chat.status
+    fun connect() = chat.open()
+    fun disconnect() = chat.close()
+
     fun load() {
-        viewModelScope.launch { state = load { api.playthrough(id) } }
+        viewModelScope.launch {
+            state = load { api.playthrough(id) }
+            // You left while the story was answering: show that, and pick the answer up when it's ready.
+            while ((state as? Load.Ready)?.data?.busy == true && !busy) {
+                delay(1_500)
+                val next = load { api.playthrough(id) }
+                if (next is Load.Ready && !busy) state = next
+            }
+        }
     }
 
     val busy get() = pending != null || regenerating
@@ -127,32 +160,37 @@ class PlayViewModel @Inject constructor(val api: KindredApi, saved: SavedStateHa
     fun send(text: String) {
         val session = (state as? Load.Ready)?.data ?: return
         val clean = text.trim()
-        if (clean.isEmpty() || busy) return
+        if (clean.isEmpty() || busy || session.busy) return
         pending = clean
-        viewModelScope.launch {
-            try {
-                val r = api.reply(id, clean)
-                state = Load.Ready(session.copy(playthrough = r.playthrough, turns = session.turns + r.turn, credits = r.credits))
-            } catch (e: ApiException) {
-                handle(e, retryText = clean)
-            } finally {
-                pending = null
-            }
-        }
+        answer(session, clean) { r -> session.turns + r.turn }
     }
 
     fun regenerate() {
         val session = (state as? Load.Ready)?.data ?: return
-        if (busy) return
+        if (busy || session.busy) return
         regenerating = true
+        answer(session, null) { r -> session.turns.dropLast(1) + r.turn }
+    }
+
+    private fun answer(session: PlaySession, text: String?, turns: (TurnResult) -> List<Turn>) {
+        foli.tell(FoliEvent.Writing)
         viewModelScope.launch {
             try {
-                val r = api.regenerate(id)
-                state = Load.Ready(session.copy(playthrough = r.playthrough, turns = session.turns.dropLast(1) + r.turn, credits = r.credits))
+                val r = chat.turn(session, text) { partial = it }
+                state = Load.Ready(session.copy(playthrough = r.playthrough, turns = turns(r), credits = r.credits, busy = false))
+                foli.tell(
+                    when {
+                        r.playthrough.completed -> FoliEvent.StoryFinished(r.playthrough.storyTitle)
+                        r.playthrough.stage > session.playthrough.stage -> FoliEvent.NewChapter(r.playthrough.stage, r.playthrough.chapterTitle)
+                        else -> FoliEvent.ReplyArrived
+                    },
+                )
             } catch (e: ApiException) {
-                handle(e, retryText = null)
+                handle(e, retryText = text)
             } finally {
+                pending = null
                 regenerating = false
+                partial = null
             }
         }
     }
@@ -162,6 +200,7 @@ class PlayViewModel @Inject constructor(val api: KindredApi, saved: SavedStateHa
             try {
                 api.report(turn.id, reason, note)
                 _events.send(PlayEvent.Reported)
+                foli.tell(FoliEvent.Reported)
             } catch (e: ApiException) {
                 _events.send(PlayEvent.Error(e.message ?: "Couldn't send the report.", null))
             }
@@ -169,6 +208,7 @@ class PlayViewModel @Inject constructor(val api: KindredApi, saved: SavedStateHa
     }
 
     private suspend fun handle(e: ApiException, retryText: String?) {
+        when (e.error) { "no_credits" -> foli.tell(FoliEvent.OutOfCredits); "crisis" -> foli.tell(FoliEvent.Hush) }
         when (e.error) {
             "no_credits" -> _events.send(PlayEvent.OutOfCredits(e.credits))
             "crisis" -> _events.send(PlayEvent.Crisis(e.message ?: ""))
@@ -187,6 +227,10 @@ private val REPORT_REASONS = listOf(
 @Composable
 fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit, vm: PlayViewModel = hiltViewModel()) {
     LaunchedEffect(Unit) { vm.load() }
+    // The live connection is open only while this screen is.
+    LifecycleStartEffect(Unit) { vm.connect(); onStopOrDispose { vm.disconnect() } }
+    val connection by vm.connection.collectAsState()
+    val foli = LocalFoli.current
     val snackbar = remember { SnackbarHostState() }
     var outOfCredits by remember { mutableStateOf<PlayEvent.OutOfCredits?>(null) }
     var crisis by remember { mutableStateOf<String?>(null) }
@@ -198,12 +242,15 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
             when (e) {
                 is PlayEvent.Error -> {
                     if (e.retryText != null) draft = e.retryText
+                    // Foli says it if it's around; otherwise a normal message at the bottom.
+                    val retry = e.retryText?.let { text -> { draft = ""; vm.send(text) } }
+                    if (foli?.here == true) { foli.tell(FoliEvent.Problem(e.message, retry)); return@collect }
                     val r = snackbar.showSnackbar(e.message, actionLabel = if (e.retryText != null) "Retry" else null, duration = SnackbarDuration.Long)
                     if (r == SnackbarResult.ActionPerformed && e.retryText != null) { draft = ""; vm.send(e.retryText) }
                 }
                 is PlayEvent.OutOfCredits -> outOfCredits = e
                 is PlayEvent.Crisis -> crisis = e.message
-                PlayEvent.Reported -> snackbar.showSnackbar("Thanks for telling us. We'll review it.")
+                PlayEvent.Reported -> if (foli?.here != true) snackbar.showSnackbar("Thanks for telling us. We'll review it.")
             }
         }
     }
@@ -219,10 +266,7 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
             val p = session.playthrough
             val last = session.turns.lastOrNull()
             val list = rememberLazyListState()
-            LaunchedEffect(session.turns.size, vm.pending) {
-                val count = session.turns.size + (if (vm.pending != null) 2 else 0) + 1
-                list.animateScrollToItem(count - 1)
-            }
+            val waiting = vm.pending != null || vm.regenerating || session.busy
             Scaffold(
                 snackbarHost = { SnackbarHost(snackbar) },
                 topBar = {
@@ -231,7 +275,7 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
                         Column(Modifier.weight(1f)) {
                             Text(p.storyTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                if (p.completed) "The end" else "Chapter ${p.stage} of ${p.chapters} · ${p.chapterTitle}",
+                                if (connection == LiveStatus.Reconnecting) "Reconnecting…" else if (p.completed) "The end" else "Chapter ${p.stage} of ${p.chapters} · ${p.chapterTitle}",
                                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -240,13 +284,13 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
                     }
                 },
                 bottomBar = {
-                    Column(Modifier.background(MaterialTheme.colorScheme.surface).navigationBarsPadding().imePadding()) {
+                    Column(Modifier.foliSeat().background(MaterialTheme.colorScheme.surface).navigationBarsPadding().imePadding()) {
                         if (p.completed) {
                             Ended(onBack = onBack, onExplore = onExplore)
                         } else {
                             Composer(
                                 suggestions = last?.suggestions.orEmpty(),
-                                busy = vm.busy,
+                                busy = waiting,
                                 draft = draft,
                                 onDraft = { draft = it.take(500) },
                                 onSend = { text -> vm.send(text); if (text == draft) draft = "" },
@@ -257,10 +301,16 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
                     }
                 },
             ) { pad ->
+                // Keep the newest words in view: when something is added, and when the reply tray grows or shrinks.
+                val end = 10_000
+                LaunchedEffect(last?.id, last?.createdAt, vm.pending, vm.regenerating) { if (list.layoutInfo.totalItemsCount > 0) list.animateScrollToItem(list.layoutInfo.totalItemsCount - 1, end) }
+                LaunchedEffect(pad.calculateBottomPadding(), vm.partial) {
+                    if (!list.isScrollInProgress && list.nearEnd()) list.scrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), end)
+                }
                 LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 64.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(session.turns, key = { it.id }) { t ->
@@ -268,15 +318,14 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
                         TurnView(
                             turn = t,
                             image = vm.api.imageUrl(p.characterImage),
-                            dimmed = isLast && vm.regenerating,
+                            rewriting = isLast && vm.regenerating,
                             onLongPress = { reporting = t },
                         )
                     }
                     vm.pending?.let { text ->
                         item(key = "pending") { UserBubble(text) }
-                        item(key = "thinking") { Thinking(p.characterName) }
                     }
-                    if (vm.regenerating) item(key = "thinking-regen") { Thinking(p.characterName) }
+                    if (waiting) item(key = "writing") { Writing(vm.partial, p.characterName, vm.api.imageUrl(p.characterImage)) }
                 }
             }
         }
@@ -313,9 +362,10 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TurnView(turn: Turn, image: String?, dimmed: Boolean, onLongPress: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.then(if (dimmed) Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.4f)) else Modifier)) {
+private fun TurnView(turn: Turn, image: String?, rewriting: Boolean, onLongPress: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         turn.userText?.let { UserBubble(it) }
+        if (rewriting) return@Column // the new answer is appearing right below
         Text(
             turn.scene,
             style = SceneStyle,
@@ -356,15 +406,28 @@ private fun UserBubble(text: String) {
     }
 }
 
+private fun LazyListState.nearEnd(): Boolean = (layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= layoutInfo.totalItemsCount - 2
+
+/** The answer appearing word by word: first the scene, then what the character says. */
 @Composable
-private fun Thinking(name: String) {
-    Row(
-        Modifier.padding(start = 50.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$name is replying" },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-        Spacer(Modifier.width(10.dp))
-        Text("$name is replying…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Writing(partial: LivePartial?, name: String, image: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!partial?.scene.isNullOrEmpty()) {
+            Text(partial!!.scene, style = SceneStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        }
+        Row(verticalAlignment = Alignment.Top) {
+            Art(image, null, Modifier.size(40.dp).clip(CircleShape))
+            Column(Modifier.padding(start = 10.dp).widthIn(max = 520.dp)) {
+                Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(4.dp))
+                Surface(shape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        if (partial?.dialogue.isNullOrEmpty()) TypingDots("$name is replying")
+                        else Text("\u201C${partial!!.dialogue}", style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        }
     }
 }
 

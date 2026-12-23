@@ -49,7 +49,9 @@ class AuthInterceptor @Inject constructor(private val session: SessionStore) : I
 @Serializable private data class TextBody(val text: String)
 @Serializable private data class ReportBody(val turnId: Long, val reason: String, val note: String)
 @Serializable private data class ProfilePatch(val firstName: String, val lastName: String, val gender: String, val genres: List<String>, val preferredCharacters: List<String>)
-@Serializable private class Empty
+@Serializable private data class HintEnvelope(val hint: FoliHint? = null)
+@Serializable private data class FoliBody(val message: String, val screen: String, val history: List<FoliLine>)
+@Serializable private data class QuickBody(val quick: String)
 
 @Singleton
 class KindredApi @Inject constructor(
@@ -114,6 +116,15 @@ class KindredApi @Inject constructor(
     }
 
     suspend fun credits(): CreditsInfo = send("GET", "/v1/credits", null, CreditsInfo.serializer())
+
+    suspend fun hint(screen: String, storyId: String? = null, playthroughId: String? = null): FoliHint? =
+        send("GET", "/v1/companion/hint?screen=${enc(screen)}" + (storyId?.let { "&storyId=${enc(it)}" } ?: "") + (playthroughId?.let { "&playthroughId=${enc(it)}" } ?: ""), null, HintEnvelope.serializer()).hint
+
+    suspend fun askFoli(message: String, screen: String, history: List<FoliLine>): FoliReply =
+        send("POST", "/v1/companion/chat", json.encodeToString(FoliBody.serializer(), FoliBody(message, screen, history)), FoliReply.serializer())
+
+    suspend fun quickFoli(kind: String): FoliReply =
+        send("POST", "/v1/companion/chat", json.encodeToString(QuickBody.serializer(), QuickBody(kind)), FoliReply.serializer())
 
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 

@@ -1,5 +1,18 @@
 package com.kindred.app.ui.onboarding
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.kindred.app.ui.foli.FoliLook
+import com.kindred.app.ui.foli.FoliSprite
+import com.kindred.app.ui.foli.rememberMotionAllowed
+import com.kindred.app.ui.foli.rememberPhoneTilt
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -146,6 +159,7 @@ fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewM
                     title = "What should characters call you?",
                     body = "Stories use your first name. You can pick a different name for each story later.",
                     next = "Continue", nextEnabled = firstName.isNotBlank(), onNext = { step = 2 },
+                    foli = if (firstName.isBlank()) FoliLook.Curious to "I'm Foli. What's your name?" else FoliLook.Laugh to "Nice to meet you, ${firstName.trim()}!",
                 ) {
                     OutlinedTextField(
                         value = firstName, onValueChange = { firstName = it.take(40) }, label = { Text("First name") },
@@ -171,6 +185,7 @@ fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewM
                     title = "When's your birthday?",
                     body = "We use it to show stories that are right for your age. It's never shown to anyone.",
                     next = "Continue", nextEnabled = birthMillis != null, onNext = { step = 3 },
+                    foli = if (birthMillis == null) FoliLook.Happy to "It stays between us, I promise." else FoliLook.Love to "Thank you! I'll remember it.",
                 ) {
                     OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                         Icon(Icons.Outlined.Cake, null)
@@ -189,6 +204,13 @@ fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewM
                         )
                     },
                     error = vm.error, busy = vm.busy,
+                    foli = when {
+                        vm.error != null -> FoliLook.Worried to "Hmm, that didn't work. Try again?"
+                        vm.busy -> FoliLook.Cheer to "Opening the first page…"
+                        genres.size + characters.size >= 3 -> FoliLook.Cheer to "Oh, I know just the story for you!"
+                        genres.isNotEmpty() || characters.isNotEmpty() -> FoliLook.Love to "Ooh, I love those too."
+                        else -> FoliLook.Read to "Tell me what you like and I'll find it."
+                    },
                 ) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         GENRES.forEach { (id, name) ->
@@ -237,12 +259,14 @@ private fun Welcome(vm: OnboardingViewModel, onStart: () -> Unit) {
             Art(vm.portrait("aria"), null, Modifier.align(Alignment.CenterStart).then(tile))
             Art(vm.portrait("mira"), null, Modifier.align(Alignment.CenterEnd).then(tile))
             Art(vm.portrait("adrian"), null, Modifier.align(Alignment.TopCenter).size(width = 150.dp, height = 200.dp).clip(RoundedCornerShape(24.dp)))
+            // …and Foli, who'll be there in every one of them.
+            FoliSprite(FoliLook.Wave, 156.dp, Modifier.align(Alignment.BottomCenter).offset(y = 22.dp), turn = rememberPhoneTilt(active = rememberMotionAllowed()))
         }
         Spacer(Modifier.height(28.dp))
         Text("Become the main character", style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
         Text(
-            "Step into a story, talk to its characters, and decide what happens next. Tap a suggested reply or write your own.",
+            "Step into a story, talk to its characters, and decide what happens next. I'm Foli, and I'll guide you.",
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 420.dp),
         )
@@ -259,6 +283,7 @@ private fun StepPage(
     next: String?,
     nextEnabled: Boolean,
     onNext: () -> Unit,
+    foli: Pair<FoliLook, String>,
     error: String? = null,
     busy: Boolean = false,
     content: @Composable () -> Unit,
@@ -276,7 +301,15 @@ private fun StepPage(
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Button(onClick = onNext, enabled = nextEnabled, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).height(56.dp)) {
+        // Foli keeps you company and reacts to your answers.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0 // leave room for the fields
+            FoliSprite(foli.first, if (typing) 60.dp else 88.dp)
+            Surface(shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(start = 4.dp).animateContentSize()) {
+                Text(foli.second, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            }
+        }
+        Button(onClick = onNext, enabled = nextEnabled, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp).height(56.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             else Text(next ?: "")
         }

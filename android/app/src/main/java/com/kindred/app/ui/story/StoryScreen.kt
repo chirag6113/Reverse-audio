@@ -74,12 +74,15 @@ import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.Tag
 import com.kindred.app.ui.components.load
 import com.kindred.app.ui.components.scrim
+import com.kindred.app.ui.foli.FoliEvent
+import com.kindred.app.ui.foli.FoliGuide
+import com.kindred.app.ui.foli.foliSeat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class StoryViewModel @Inject constructor(val api: KindredApi, saved: SavedStateHandle) : ViewModel() {
+class StoryViewModel @Inject constructor(val api: KindredApi, private val foli: FoliGuide, saved: SavedStateHandle) : ViewModel() {
     val storyId: String = checkNotNull(saved["storyId"])
     var state by mutableStateOf<Load<StoryDetails>>(Load.Loading)
         private set
@@ -102,7 +105,10 @@ class StoryViewModel @Inject constructor(val api: KindredApi, saved: SavedStateH
         val on = !s.story.favorite
         state = Load.Ready(s.copy(story = s.story.copy(favorite = on)))
         viewModelScope.launch {
-            try { api.setFavorite(storyId, on) } catch (e: ApiException) {
+            try {
+                api.setFavorite(storyId, on)
+                foli.tell(if (on) FoliEvent.Hearted(s.story.title) else FoliEvent.Unhearted)
+            } catch (e: ApiException) {
                 state = Load.Ready(s) // put it back if the server refused
             }
         }
@@ -116,6 +122,7 @@ class StoryViewModel @Inject constructor(val api: KindredApi, saved: SavedStateH
             try {
                 val session = api.startStory(storyId, roleId, playerName.trim(), restart)
                 onStarted(session.playthrough.id)
+                foli.tell(FoliEvent.StoryStarted(session.playthrough.characterName))
             } catch (e: ApiException) {
                 startError = e.message
             } finally {
@@ -181,7 +188,7 @@ fun StoryScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(96.dp)) // room for the bottom buttons
+                        Spacer(Modifier.height(190.dp)) // room for the bottom buttons, with Foli sitting on them
                     }
                 }
                 Row(Modifier.statusBarsPadding().fillMaxWidth().padding(8.dp)) {
@@ -194,7 +201,7 @@ fun StoryScreen(
                     }
                 }
                 Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                    Modifier.align(Alignment.BottomCenter).foliSeat().fillMaxWidth().background(MaterialTheme.colorScheme.background)
                         .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

@@ -1,5 +1,10 @@
 package com.kindred.app.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,15 +38,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,6 +60,8 @@ import coil.compose.AsyncImage
 import com.kindred.app.data.Credits
 import com.kindred.app.data.Playthrough
 import com.kindred.app.data.Story
+import kotlin.math.PI
+import kotlin.math.sin
 
 /** Portrait/cover art from the backend, cached by Coil; a calm placeholder while loading or offline. */
 @Composable
@@ -264,3 +275,26 @@ fun ErrorState(message: String, offline: Boolean, onRetry: () -> Unit, modifier:
 
 /** Soft gradient used under text on artwork. */
 fun scrim(): Brush = Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.25f), 1f to Color.Black.copy(alpha = 0.85f))
+
+/** Three dots that hop one after another while someone is writing. Still when animations are off. */
+@Composable
+fun TypingDots(label: String, modifier: Modifier = Modifier) {
+    val beat = rememberInfiniteTransition(label = "typing")
+    val t by beat.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "typing")
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier.height(24.dp).semantics { contentDescription = label; liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(3) { i ->
+            Box(
+                Modifier.size(7.dp).graphicsLayer {
+                    val phase = ((t - i * 0.14f + 1f) % 1f) / 0.45f
+                    val hop = if (phase < 1f) sin(phase * PI.toFloat()) else 0f
+                    translationY = -hop * 5.dp.toPx()
+                    alpha = 0.45f + 0.55f * hop
+                }.background(color, CircleShape),
+            )
+        }
+    }
+}
