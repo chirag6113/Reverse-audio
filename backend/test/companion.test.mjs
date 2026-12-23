@@ -40,6 +40,21 @@ test("story, play, library and empty-credit hints match the situation", async (t
   assert.equal(empty.action.type, "credits");
 });
 
+test("home hint runs to the nest when the egg is ready, and to the buddy when it can grow", async (t) => {
+  const s = await start(t);
+  const token = await s.onboard();
+  const hint = async () => (await s.call("/v1/companion/hint?screen=home", { token })).data.hint;
+  await s.call("/v1/buddy/egg", { method: "POST", token, body: { eggId: "love" } });
+  assert.equal((await hint()).action.type, "open_story"); // still warming: nothing to hurry for
+  s.db.prepare("UPDATE companions SET warm_touch = 40, warm_wish = 20, warm_story = 40").run();
+  assert.deepEqual([(await hint()).action.type, (await hint()).mood], ["buddy", "excited"]);
+  await s.call("/v1/buddy/hatch", { method: "POST", token });
+  await s.call("/v1/buddy/name", { method: "POST", token, body: { name: "Pip" } });
+  assert.equal((await hint()).action.type, "open_story");
+  s.db.prepare("UPDATE companions SET growth_xp = 130").run();
+  assert.match((await hint()).text, /Pip/);
+});
+
 test("quick questions are answered from real data without the AI and don't count", async (t) => {
   const model = await fakeModel(() => foli());
   const s = await start(t, { model, settings: { companion_daily_messages: 3 } });

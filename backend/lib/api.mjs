@@ -6,6 +6,7 @@ import { now, tx, getSettings } from "./db.mjs";
 import { AiError, checkInput, generateTurn, summarize } from "./ai.mjs";
 import { HttpError } from "./errors.mjs";
 import { createBuddy } from "./buddy/routes.mjs";
+import { activeBuddy, eggOf, nextStage, warmthOf } from "./buddy/rules.mjs";
 import { QUICK, SCREENS, chat as foliChat, hintFor, quickAnswer } from "./companion.mjs";
 
 export { HttpError };
@@ -160,9 +161,14 @@ export function createApi(db, cfg) {
       return { id: p.id, storyId: p.story_id, storyTitle: p.title, characterName: p.ai_name, stage: p.stage, chapters: chapters.length, chapterTitle: chapters[p.stage - 1] ?? "" };
     });
     const s = storyId && eligible.find((x) => x.id === storyId);
+    const c = activeBuddy(db, u.id), next = c && nextStage(db, c);
     return {
       firstName: u.first_name,
       credits: creditsOf(u, getSettings(db)),
+      buddy: c && {
+        id: c.id, name: c.status === "active" ? c.name || eggOf(db, c.egg_id).species : "", eggName: eggOf(db, c.egg_id).name, stage: c.stage,
+        ready: c.status === "active" ? (next && c.growth_xp >= next.min_xp ? "grow" : null) : warmthOf(db, c).ready ? "hatch" : null,
+      },
       stories, ongoing,
       finished: mine.filter((p) => p.completed).length,
       story: s ? { id: s.id, title: s.title, roles: db.prepare("SELECT COUNT(*) n FROM story_roles WHERE story_id = ?").get(s.id).n, locked: Boolean(s.premium) && !isPremium(u) } : null,

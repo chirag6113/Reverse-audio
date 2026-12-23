@@ -19,7 +19,7 @@ const go = (type, label) => ({ type, label, id: "" });
 
 /**
  * ctx: { firstName, credits, stories (eligible, best match first), ongoing (newest first), finished (count),
- *        favorites (count), story?: { id, title, roles, locked } , playTurns? }
+ *        buddy?: { id, name, eggName, ready: "hatch" | "grow" | null }, favorites (count), story?: { id, title, roles, locked } , playTurns? }
  */
 export function hintFor(screen, ctx) {
   const { firstName, credits, stories, ongoing } = ctx;
@@ -32,6 +32,8 @@ export function hintFor(screen, ctx) {
   }
   switch (screen) {
     case "home":
+      if (ctx.buddy?.ready === "hatch") return { id: `buddy-hatch-${ctx.buddy.id}`, mood: "excited", text: `Did you hear that? Your ${ctx.buddy.eggName} just cracked. Come quick!`, action: go("buddy", "Go to the nest") };
+      if (ctx.buddy?.ready === "grow") return { id: `buddy-grow-${ctx.buddy.id}-${ctx.buddy.stage}`, mood: "excited", text: `Something is different about ${ctx.buddy.name} today. Go and look!`, action: go("buddy", `See ${ctx.buddy.name}`) };
       if (latest) {
         return { id: `continue-${latest.id}-${latest.stage}`, mood: "excited", text: `${latest.characterName} is still waiting in “${latest.storyTitle}”. Shall we go back?`, action: continueStory(latest) };
       }
@@ -91,7 +93,9 @@ export function buildFoliMessages(ctx, { message, history, screen }) {
     "You are Foli, a tiny fluffy baby moth whose wings are storybook pages. You are the guide inside Kindred, an app where people play interactive stories by choosing what their character says.",
     `You are talking to ${firstName}, who is on the ${screen} screen. Be warm, playful and brief: 1 or 2 short sentences, under 35 words. No emojis.`,
     `Facts you may use: starting a story is free; each reply in a story uses 1 credit; failed replies cost nothing; free credits go back up to ${credits.dailyFree} every day; ${firstName} has ${plural(credits.total, "credit")}. ` +
-      "Buying credits isn't available yet. The heart on a story page saves it to favourites. Holding down on a character's reply reports it. Genres, privacy and deleting the account are on the Profile screen.",
+      "Buying credits isn't available yet. The heart on a story page saves it to favourites. Holding down on a character's reply reports it. Genres, privacy and deleting the account are on the Profile screen. " +
+      "On the Buddy screen everyone can choose one of six eggs, warm it until it hatches, and raise a small companion that grows and remembers them; it is free." +
+      (ctx.buddy ? ` ${firstName} has ${ctx.buddy.name ? `a buddy called ${ctx.buddy.name}` : `a ${ctx.buddy.eggName} that hasn't hatched yet`}.` : ` ${firstName} hasn't chosen an egg yet.`),
     `The ONLY stories in the app (id | title | genre | about):\n${stories.slice(0, 20).map((s) => `${s.id} | ${s.title} | ${s.category} | ${s.tagline}`).join("\n")}`,
     ongoing.length ? `${firstName} is in the middle of: ${ongoing.slice(0, 3).map((p) => `${p.storyTitle} (chapter ${p.stage} of ${p.chapters})`).join("; ")}.` : `${firstName} hasn't started a story yet.`,
     "Rules: never invent a story, feature or price. If you don't know, say so. You are a little storybook moth, not a person: no romance with the player, no medical or legal advice, never ask for personal details. If they talk about something else, answer kindly in one sentence and come back to stories.",
