@@ -133,7 +133,11 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
             if (right) w - size - edge else edge,
             if (perch != null) perch - size * (FEET - 0.03f) else top + (bottom - top).coerceAtLeast(0f) * height,
         )
-        val pos = remember { Animatable(Offset(w + size, h * 0.45f), Offset.VectorConverter) }
+        val known = remember { vm.guide.spot }
+        val pos = remember { Animatable(known ?: Offset(w + size, h * 0.45f), Offset.VectorConverter) }
+        DisposableEffect(Unit) { onDispose { vm.guide.spot = pos.value } }
+        val back = remember { Animatable(if (known == null || !motion) 1f else 0.5f) }
+        LaunchedEffect(Unit) { back.animateTo(1f, spring(0.62f, 380f)) }
         var dragging by remember { mutableStateOf(false) }
         val carried = remember { Carried() }
         val scale by animateFloatAsState(if (seated) SEATED_SCALE else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "foli size")
@@ -160,9 +164,9 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
                 .offset { IntOffset(pos.value.x.roundToInt(), pos.value.y.roundToInt()) }
                 .size(FloatSize)
                 .graphicsLayer {
-                    val s = scale * lift
+                    val s = scale * lift * back.value
                     transformOrigin = TransformOrigin(0.54f, FEET)
-                    scaleX = s; scaleY = s
+                    scaleX = s; scaleY = s; alpha = ((back.value - 0.5f) * 4f).coerceIn(0f, 1f)
                     rotationZ = lastPush.value.x * 16f
                 }
                 .semantics {

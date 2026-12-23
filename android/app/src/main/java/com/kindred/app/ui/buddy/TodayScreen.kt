@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,8 +49,8 @@ import com.kindred.app.ui.components.load
 import com.kindred.app.ui.foli.rememberMotionAllowed
 import com.kindred.app.ui.theme.SceneStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class TodayViewModel @Inject constructor(private val repo: BuddyRepository, val sounds: BuddySounds, saved: SavedStateHandle) : ViewModel() {
@@ -85,14 +86,15 @@ fun TodayScreen(onBack: () -> Unit, vm: TodayViewModel = hiltViewModel()) {
     val waitingFor = remember(state.buddy?.id) { "${buddy?.name ?: "Your buddy"} is getting it ready" }
     Box(Modifier.fillMaxSize()) {
         val playing = (vm.item as? Load.Ready)?.data?.let { it.kind == "game" && !it.done && vm.gained == null } == true
-        if (colors != null) BuddyBackdrop(colors, horizon = if (playing) 0.8f else 0.34f)
+        var floor by remember { mutableFloatStateOf(0.85f) }
+        if (colors != null) BuddyBackdrop(colors, horizon = if (playing) floor else 0.34f)
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
             val s = vm.item
             BackBar((s as? Load.Ready)?.data?.title ?: "Today", onBack)
             when {
                 s is Load.Failed -> ErrorState(s.message, s.offline, onRetry = vm::load)
                 s is Load.Ready && buddy != null && colors != null -> when {
-                    s.data.kind == "game" && !s.data.done && vm.gained == null -> Game(s.data, buddy, colors, vm)
+                    s.data.kind == "game" && !s.data.done && vm.gained == null -> Game(s.data, buddy, colors, vm) { floor = it }
                     else -> Moment(s.data, buddy, colors, vm, onBack)
                 }
                 // The first look at a moment can take a few seconds while it is written, so it keeps you company.

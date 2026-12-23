@@ -1,11 +1,11 @@
 package com.kindred.app.ui.profile
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -74,8 +74,10 @@ import com.kindred.app.ui.components.ErrorState
 import com.kindred.app.ui.components.GlowCard
 import com.kindred.app.ui.components.InitialAvatar
 import com.kindred.app.ui.components.Load
+import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.load
+import com.kindred.app.ui.components.then
 import com.kindred.app.ui.foli.FoliEvent
 import com.kindred.app.ui.foli.FoliGuide
 import com.kindred.app.ui.foli.FoliLook
@@ -83,14 +85,14 @@ import com.kindred.app.ui.foli.FoliSprite
 import com.kindred.app.ui.onboarding.CHARACTER_TYPES
 import com.kindred.app.ui.onboarding.GENRES
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
@@ -110,7 +112,7 @@ class ProfileViewModel @Inject constructor(
     var message by mutableStateOf<String?>(null)
 
     fun load() {
-        viewModelScope.launch { user = load { api.me() } }
+        viewModelScope.launch { user = user.then(load { api.me() }) }
     }
 
     fun savePreferences(genres: List<String>, characters: List<String>) {
@@ -155,7 +157,7 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, onTour: () -> 
     var showPrivacy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    when (val s = vm.user) {
+    Loaded(vm.user) { s -> when (s) {
         Load.Loading -> LoadingState()
         is Load.Failed -> {
             if (s.signedOut) LaunchedEffect(Unit) { onSignedOut() }
@@ -257,7 +259,7 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, onTour: () -> 
                 )
             }
         }
-    }
+    } }
 }
 
 /** Foli's own corner in Profile: hide or show it, or take the tour again. */
@@ -313,7 +315,7 @@ class CreditsViewModel @Inject constructor(private val api: KindredApi) : ViewMo
         private set
 
     fun load() {
-        viewModelScope.launch { state = load { api.credits() } }
+        viewModelScope.launch { state = state.then(load { api.credits() }) }
     }
 }
 
@@ -330,7 +332,7 @@ fun CreditsScreen(onBack: () -> Unit, vm: CreditsViewModel = hiltViewModel()) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Text("Credits", style = MaterialTheme.typography.titleLarge)
         }
-        when (val s = vm.state) {
+        Loaded(vm.state) { s -> when (s) {
             Load.Loading -> LoadingState()
             is Load.Failed -> ErrorState(s.message, s.offline, onRetry = vm::load)
             is Load.Ready -> {
@@ -371,6 +373,6 @@ fun CreditsScreen(onBack: () -> Unit, vm: CreditsViewModel = hiltViewModel()) {
                     )
                 }
             }
-        }
+        } }
     }
 }

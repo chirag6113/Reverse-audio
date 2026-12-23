@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import kotlinx.coroutines.channels.BufferOverflow
@@ -56,6 +57,9 @@ class FoliGuide @Inject constructor() {
 
     /** True while Foli is floating on screen, so it can say things a pop-up message would otherwise say. */
     var here by mutableStateOf(false)
+
+    /** Where Foli last was, so it's still there after its chat or another page closes instead of flying in again. */
+    var spot: Offset? = null
 
     fun sitOn(who: Any, top: Float) { owner = who; perch = top }
 

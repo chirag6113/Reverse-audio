@@ -14,6 +14,9 @@ fun Throwable.toFailed(): Load.Failed = when (this) {
     else -> Load.Failed("Something went wrong. Please try again.", offline = false)
 }
 
+/** What to show after asking again: a failed refresh keeps the page that is already there, unless the player is signed out. */
+fun <T> Load<T>.then(next: Load<T>): Load<T> = if (next is Load.Failed && this is Load.Ready && !next.signedOut) this else next
+
 /** Runs [block], turning errors into [Load.Failed] (coroutine cancellation still propagates). */
 suspend fun <T> load(block: suspend () -> T): Load<T> = try {
     Load.Ready(block())

@@ -52,7 +52,7 @@ import kotlin.random.Random
 
 /** Little games. There is no losing: they always end well, and the server pays once a day. */
 @Composable
-internal fun Game(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: TodayViewModel) {
+internal fun Game(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: (Float) -> Unit) {
     var started by rememberSaveable { mutableStateOf(false) }
     var over by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -60,18 +60,18 @@ internal fun Game(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: TodayV
             val puppet = rememberBuddyPuppet()
             LaunchedEffect(Unit) { puppet.speak(item.text); puppet.hop(); puppet.smile(3f) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) { SpeechBubble(item.text); BuddySprite(buddy.egg.id, buddy.stage.number, 240.dp, puppet = puppet, glow = colors.glow) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { SpeechBubble(item.text); BuddySprite(buddy.egg.id, buddy.stage.number, 240.dp, Modifier.standsHere(floor), puppet = puppet, glow = colors.glow) }
             }
             BuddyButton("Let's play", colors, { started = true }, Modifier.fillMaxWidth().padding(vertical = 24.dp))
         } else if (over == null) when (item.game) {
-            "breathe" -> Breathe(buddy, colors, vm) { over = "Mmm. That was nice." }
-            "hide" -> Hide(buddy, colors, vm) { over = "You found me every time!" }
-            else -> Catch(buddy, colors, vm) { n -> over = if (n > 0) "You caught $n lights!" else "They were quick! It was pretty, though." }
+            "breathe" -> Breathe(buddy, colors, vm, floor) { over = "Mmm. That was nice." }
+            "hide" -> Hide(buddy, colors, vm, floor) { over = "You found me every time!" }
+            else -> Catch(buddy, colors, vm, floor) { n -> over = if (n > 0) "You caught $n lights!" else "They were quick! It was pretty, though." }
         } else {
             val puppet = rememberBuddyPuppet()
             LaunchedEffect(Unit) { puppet.hop(1.4f); puppet.smile(6f); vm.sounds.call(buddy.egg.id, Call.Giggle, buddy.stage.number); vm.finish(null) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) { SpeechBubble(over!!); BuddySprite(buddy.egg.id, buddy.stage.number, 240.dp, puppet = puppet, glow = colors.glow) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { SpeechBubble(over!!); BuddySprite(buddy.egg.id, buddy.stage.number, 240.dp, Modifier.standsHere(floor), puppet = puppet, glow = colors.glow) }
             }
             // Normally the reward replaces this at once; the button is for when the connection failed.
             vm.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
@@ -83,7 +83,7 @@ internal fun Game(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: TodayV
 private class Light(val x: Float, var y: Float, val speed: Float, val size: Float, val spin: Float) { var gone = false }
 
 @Composable
-private fun Catch(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, onOver: (Int) -> Unit) {
+private fun Catch(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: (Float) -> Unit, onOver: (Int) -> Unit) {
     val motion = rememberMotionAllowed()
     val lights = remember { ArrayList<Light>() }
     val sparks = remember { Sparks() }
@@ -126,7 +126,7 @@ private fun Catch(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, onOver:
                 })
             },
         ) {
-            BuddySprite(buddy.egg.id, buddy.stage.number, 170.dp, Modifier.align(Alignment.BottomCenter), puppet = puppet, glow = colors.glow)
+            BuddySprite(buddy.egg.id, buddy.stage.number, 170.dp, Modifier.align(Alignment.BottomCenter).standsHere(floor), puppet = puppet, glow = colors.glow)
             Canvas(Modifier.fillMaxSize()) { tick; lights.forEach { if (!it.gone) shape.draw(this, it.x, it.y, it.size, it.spin * (tick / 1e9f % 60f), colors.glow, 1f) } }
             BuddyParticles(colors, sparks, Modifier.fillMaxSize(), drifting = 0)
         }
@@ -134,7 +134,7 @@ private fun Catch(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, onOver:
 }
 
 @Composable
-private fun Breathe(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, onOver: () -> Unit) {
+private fun Breathe(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: (Float) -> Unit, onOver: () -> Unit) {
     val motion = rememberMotionAllowed()
     val puppet = rememberBuddyPuppet()
     val size = remember { Animatable(0.72f) }
@@ -155,7 +155,7 @@ private fun Breathe(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, onOve
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(say, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
             Text(if (round == 0) " " else "$round of 3", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Box(Modifier.size(s), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.size(s).standsHere(floor), contentAlignment = Alignment.BottomCenter) {
                 Canvas(Modifier.fillMaxSize()) { drawCircle(colors.main.copy(alpha = 0.10f), this.size.minDimension / 2f * size.value); drawCircle(colors.glow.copy(alpha = 0.10f), this.size.minDimension / 2.6f * size.value) }
                 BuddySprite(buddy.egg.id, buddy.stage.number, s * 0.86f, Modifier.graphicsLayer { scaleX = size.value; scaleY = size.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.97f) }, puppet = puppet, glow = colors.glow)
             }
@@ -167,7 +167,7 @@ private val PLACES = listOf("love", "dream", "nature", "mystic", "sunshine", "cr
 
 /** It hides behind one of the eggs and can't quite keep still. */
 @Composable
-private fun Hide(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, onOver: () -> Unit) {
+private fun Hide(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: (Float) -> Unit, onOver: () -> Unit) {
     val puppet = rememberBuddyPuppet()
     val sparks = remember { Sparks() }
     val motions = remember { PLACES.map { EggMotion() } }
@@ -196,7 +196,7 @@ private fun Hide(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, onOver: 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(if (found) "There you are!" else "Where's ${buddy.name}?", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 8.dp))
         Text("$round of 3", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().standsHere(floor)) {
             val w = maxWidth / 3; val h = maxHeight / 2; val egg = minOf(h * 0.62f, w * 1.15f)
             PLACES.forEachIndexed { i, id ->
                 Box(

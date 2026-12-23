@@ -38,6 +38,7 @@ import com.kindred.app.data.KindredApi
 import com.kindred.app.data.Story
 import com.kindred.app.ui.components.ErrorState
 import com.kindred.app.ui.components.Load
+import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.MessageState
 import com.kindred.app.ui.components.StoryRow
@@ -45,10 +46,10 @@ import com.kindred.app.ui.components.load
 import com.kindred.app.ui.foli.FoliEvent
 import com.kindred.app.ui.foli.FoliGuide
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltViewModel
 class ExploreViewModel @Inject constructor(val api: KindredApi, private val foli: FoliGuide) : ViewModel() {
@@ -113,7 +114,7 @@ fun ExploreScreen(onOpenStory: (String) -> Unit, vm: ExploreViewModel = hiltView
                 FilterChip(selected = vm.selected == c.id, onClick = { vm.select(if (vm.selected == c.id) null else c.id) }, label = { Text(c.name) })
             }
         }
-        when (val r = vm.results) {
+        Loaded(vm.results) { r -> when (r) {
             Load.Loading -> LoadingState()
             is Load.Failed -> ErrorState(r.message, r.offline, onRetry = { vm.search(false) })
             is Load.Ready -> if (r.data.isEmpty()) {
@@ -123,6 +124,6 @@ fun ExploreScreen(onOpenStory: (String) -> Unit, vm: ExploreViewModel = hiltView
                     items(r.data, key = { it.id }) { s -> StoryRow(s, vm.api.imageUrl(s.cover), onClick = { onOpenStory(s.id) }) }
                 }
             }
-        }
+        } }
     }
 }

@@ -1,10 +1,16 @@
 package com.kindred.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -221,12 +228,21 @@ fun InitialAvatar(name: String, size: androidx.compose.ui.unit.Dp = 64.dp) {
     }
 }
 
+/** The spinner only comes up when there is something to wait for, so a quick page doesn't blink a spinner at you first. */
 @Composable
 fun LoadingState(modifier: Modifier = Modifier, label: String = "Loading…") {
+    val here = remember { MutableTransitionState(false).apply { targetState = true } }
     Box(modifier.fillMaxSize().semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
+        AnimatedVisibility(here, enter = fadeIn(tween(220, delayMillis = 280))) { CircularProgressIndicator() }
     }
 }
+
+/** Shows a page's data and fades between waiting, the page and an error. New data for the same page changes in place. */
+@Composable
+fun <T> Loaded(state: Load<T>, modifier: Modifier = Modifier, content: @Composable (Load<T>) -> Unit) = AnimatedContent(
+    state, modifier, contentKey = { it::class }, label = "page",
+    transitionSpec = { (fadeIn(tween(200)) togetherWith fadeOut(tween(90))).using(null) },
+) { content(it) }
 
 /** Error/offline/empty states share one calm layout: icon, message, optional action. */
 @Composable
@@ -283,7 +299,7 @@ fun TypingDots(label: String, modifier: Modifier = Modifier) {
     val t by beat.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "typing")
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        modifier.height(24.dp).semantics { contentDescription = label; liveRegion = LiveRegionMode.Polite },
+        modifier.patch().height(24.dp).semantics { contentDescription = label; liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(3) { i ->

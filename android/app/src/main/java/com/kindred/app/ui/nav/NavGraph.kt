@@ -1,5 +1,23 @@
 package com.kindred.app.ui.nav
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.Alignment
+import androidx.navigation.NavBackStackEntry
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -17,7 +35,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,6 +54,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -117,9 +136,9 @@ private fun MainNav(openBuddy: Boolean, onOpened: () -> Unit, onSignedOut: () ->
     val foli: FoliViewModel = hiltViewModel()
     val foliShown by foli.shown.collectAsState()
 
-    val openStory: (String) -> Unit = { nav.navigate("story/$it") }
-    val openPlay: (String) -> Unit = { nav.navigate("play/$it") }
-    val openCredits: () -> Unit = { nav.navigate("credits") { launchSingleTop = true } }
+    val openStory: (String) -> Unit = { nav.open("story/$it") }
+    val openPlay: (String) -> Unit = { nav.open("play/$it") }
+    val openCredits: () -> Unit = { nav.open("credits") }
     val follow: (FoliAction) -> Unit = { a ->
         when (a.type) {
             "open_story" -> openStory(a.id)
@@ -150,12 +169,64 @@ private fun MainNav(openBuddy: Boolean, onOpened: () -> Unit, onSignedOut: () ->
     }
     CompositionLocalProvider(LocalFoli provides foli.guide) {
     Box(Modifier.fillMaxSize().then(company)) {
-    var barHeight by remember { mutableStateOf(0.dp) }
-    Scaffold(
-        bottomBar = {
-            if (showBar) NavigationBar(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow) {
+    val systemBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val barHeight = TabBarHeight + systemBar
+    // Each tab keeps its own room for the bar, so the page you leave doesn't stretch while the bar slides away.
+    val tab = Modifier.fillMaxSize().padding(bottom = barHeight)
+    var lastTab by remember { mutableStateOf(Tab.Home.route) }
+    SideEffect { if (showBar) lastTab = route!! }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        NavHost(
+            nav, startDestination = Tab.Home.route, Modifier.fillMaxSize(),
+            enterTransition = { turnTo(back = false) }, exitTransition = { turnFrom(back = false) },
+            popEnterTransition = { turnTo(back = true) }, popExitTransition = { turnFrom(back = true) },
+        ) {
+            composable(Tab.Home.route) { Box(tab) {
+                HomeScreen(onBuddy = { nav.switchTab(Tab.Buddy.route) }, onOpenStory = openStory, onContinue = openPlay, onCredits = openCredits, onSignedOut = onSignedOut)
+            } }
+            composable(Tab.Explore.route) { Box(tab) { ExploreScreen(onOpenStory = openStory) } }
+            composable(Tab.Buddy.route) { Box(tab) {
+                BuddyScreen(
+                    onHatch = { nav.open("buddy/hatch") }, onChat = { nav.open("buddy/chat") }, onJournal = { nav.open("buddy/journal") },
+                    onToday = { nav.open("buddy/today/$it") }, onEvolve = { nav.open("buddy/evolve") }, onSettings = { nav.open("buddy/settings") },
+                    onStories = { nav.switchTab(Tab.Library.route) },
+                )
+            } }
+            composable("buddy/hatch") { HatchScreen(hiltViewModel(), onDone = { nav.popBackStack(Tab.Buddy.route, false) }) }
+            composable("buddy/evolve") { EvolutionScreen(hiltViewModel(), onDone = { nav.popBackStack(Tab.Buddy.route, false) }) }
+            composable("buddy/chat") { BuddyChatScreen(onBack = nav::back) }
+            composable("buddy/journal") { JournalScreen(onBack = nav::back, onOpenStory = openStory) }
+            composable("buddy/today/{id}") { TodayScreen(onBack = nav::back) }
+            composable("buddy/settings") {
+                val vm: BuddyViewModel = hiltViewModel()
+                val buddy = vm.state.collectAsState().value.buddy
+                if (buddy?.hatched == true) BuddySettings(buddy, vm, onBack = nav::back) else LaunchedEffect(Unit) { nav.popBackStack(Tab.Buddy.route, false) }
+            }
+            composable(Tab.Library.route) { Box(tab) {
+                LibraryScreen(onContinue = openPlay, onOpenStory = openStory, onExplore = { nav.switchTab(Tab.Explore.route) })
+            } }
+            composable(Tab.Profile.route) { Box(tab) {
+                ProfileScreen(onCredits = openCredits, onSignedOut = onSignedOut, onTour = { foli.startTour() })
+            } }
+            composable("story/{storyId}") {
+                StoryScreen(
+                    onBack = nav::back,
+                    onPlay = { id -> nav.navigate("play/$id") { popUpTo("story/{storyId}") { inclusive = false } } },
+                    onPremium = openCredits,
+                )
+            }
+            composable("play/{playthroughId}") {
+                PlayScreen(onBack = nav::back, onCredits = openCredits, onExplore = { nav.switchTab(Tab.Explore.route) }, onBuddy = { nav.switchTab(Tab.Buddy.route) })
+            }
+            composable("credits") { CreditsScreen(onBack = nav::back) }
+        }
+        AnimatedVisibility(
+            showBar, Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it }, exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it },
+        ) {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Tab.entries.forEach { tab ->
-                    val selected = route == tab.route
+                    val selected = (if (showBar) route else lastTab) == tab.route
                     NavigationBarItem(
                         selected = selected,
                         onClick = { nav.switchTab(tab.route) },
@@ -164,59 +235,41 @@ private fun MainNav(openBuddy: Boolean, onOpened: () -> Unit, onSignedOut: () ->
                     )
                 }
             }
-        },
-    ) { pad ->
-        SideEffect { barHeight = pad.calculateBottomPadding() }
-        Box(Modifier.fillMaxSize().padding(bottom = if (showBar) pad.calculateBottomPadding() else androidx.compose.ui.unit.Dp(0f))) {
-            NavHost(nav, startDestination = Tab.Home.route) {
-                composable(Tab.Home.route) {
-                    HomeScreen(onBuddy = { nav.switchTab(Tab.Buddy.route) }, onOpenStory = openStory, onContinue = openPlay, onCredits = openCredits, onSignedOut = onSignedOut)
-                }
-                composable(Tab.Explore.route) { ExploreScreen(onOpenStory = openStory) }
-                composable(Tab.Buddy.route) {
-                    BuddyScreen(
-                        onHatch = { nav.navigate("buddy/hatch") { launchSingleTop = true } }, onChat = { nav.navigate("buddy/chat") }, onJournal = { nav.navigate("buddy/journal") },
-                        onToday = { nav.navigate("buddy/today/$it") }, onEvolve = { nav.navigate("buddy/evolve") { launchSingleTop = true } }, onSettings = { nav.navigate("buddy/settings") },
-                        onStories = { nav.switchTab(Tab.Library.route) },
-                    )
-                }
-                composable("buddy/hatch") { HatchScreen(hiltViewModel(), onDone = { nav.popBackStack(Tab.Buddy.route, false) }) }
-                composable("buddy/evolve") { EvolutionScreen(hiltViewModel(), onDone = { nav.popBackStack(Tab.Buddy.route, false) }) }
-                composable("buddy/chat") { BuddyChatScreen(onBack = { nav.popBackStack() }) }
-                composable("buddy/journal") { JournalScreen(onBack = { nav.popBackStack() }, onOpenStory = openStory) }
-                composable("buddy/today/{id}") { TodayScreen(onBack = { nav.popBackStack() }) }
-                composable("buddy/settings") {
-                    val vm: BuddyViewModel = hiltViewModel()
-                    val buddy = vm.state.collectAsState().value.buddy
-                    if (buddy?.hatched == true) BuddySettings(buddy, vm, onBack = { nav.popBackStack() }) else LaunchedEffect(Unit) { nav.popBackStack(Tab.Buddy.route, false) }
-                }
-                composable(Tab.Library.route) {
-                    LibraryScreen(onContinue = openPlay, onOpenStory = openStory, onExplore = { nav.switchTab(Tab.Explore.route) })
-                }
-                composable(Tab.Profile.route) {
-                    ProfileScreen(onCredits = openCredits, onSignedOut = onSignedOut, onTour = { foli.startTour() })
-                }
-                composable("story/{storyId}") {
-                    StoryScreen(
-                        onBack = { nav.popBackStack() },
-                        onPlay = { id -> nav.navigate("play/$id") { popUpTo("story/{storyId}") { inclusive = false } } },
-                        onPremium = openCredits,
-                    )
-                }
-                composable("play/{playthroughId}") {
-                    PlayScreen(onBack = { nav.popBackStack() }, onCredits = openCredits, onExplore = { nav.switchTab(Tab.Explore.route) }, onBuddy = { nav.switchTab(Tab.Buddy.route) })
-                }
-                composable("credits") { CreditsScreen(onBack = { nav.popBackStack() }) }
-            }
         }
     }
     // On the buddy's own screens Foli steps back: one little creature at a time.
     if (foliShown == true && (route?.startsWith("buddy") != true || foli.touring)) {
-        if (foli.talking) FoliChat(foli, onAction = follow) else FoliOverlay(foli, bottomBar = barHeight, onAction = follow)
+        if (foli.talking) FoliChat(foli, onAction = follow) else FoliOverlay(foli, bottomBar = if (showBar) barHeight else systemBar, onAction = follow)
     }
     }
     }
 }
+
+/** Material's own height for the bar. */
+private val TabBarHeight = 80.dp
+
+/*
+ * Changing pages. The old page is gone before the new one is clearly there, so two pages of text never lie on top of
+ * each other: tabs simply change places, a page you open comes in from the right, and going back is the reverse.
+ */
+private typealias Turn = AnimatedContentTransitionScope<NavBackStackEntry>
+
+private fun Turn.sideBySide() = listOf(initialState, targetState).all { e -> Tab.entries.any { it.route == e.destination.route } }
+
+private fun Turn.turnTo(back: Boolean): EnterTransition {
+    if (sideBySide()) return fadeIn(tween(190, delayMillis = 60))
+    return slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (back) -it / 14 else it / 7 } + fadeIn(tween(210, delayMillis = 60))
+}
+
+private fun Turn.turnFrom(back: Boolean): ExitTransition {
+    if (sideBySide()) return fadeOut(tween(80))
+    return slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (back) it / 7 else -it / 14 } + fadeOut(tween(110))
+}
+
+/** False while a page is still arriving, so tapping twice doesn't open a page twice, or go back twice into nothing. */
+private val NavHostController.settled get() = currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
+private fun NavHostController.open(route: String) { if (settled) navigate(route) { launchSingleTop = true } }
+private fun NavHostController.back() { if (settled) popBackStack() }
 
 private fun NavHostController.switchTab(route: String) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }

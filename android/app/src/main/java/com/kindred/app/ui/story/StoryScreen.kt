@@ -1,5 +1,11 @@
 package com.kindred.app.ui.story
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,21 +76,26 @@ import com.kindred.app.data.StoryDetails
 import com.kindred.app.ui.components.Art
 import com.kindred.app.ui.components.ErrorState
 import com.kindred.app.ui.components.Load
+import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.Tag
 import com.kindred.app.ui.components.load
 import com.kindred.app.ui.components.scrim
+import com.kindred.app.ui.components.then
 import com.kindred.app.ui.foli.FoliEvent
 import com.kindred.app.ui.foli.FoliGuide
 import com.kindred.app.ui.foli.foliSeat
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class StoryViewModel @Inject constructor(val api: KindredApi, private val foli: FoliGuide, saved: SavedStateHandle) : ViewModel() {
     val storyId: String = checkNotNull(saved["storyId"])
-    var state by mutableStateOf<Load<StoryDetails>>(Load.Loading)
+    var state by mutableStateOf<Load<StoryDetails>>(api.seenStory(storyId)?.let { Load.Ready(StoryDetails(it)) } ?: Load.Loading)
+        private set
+    /** False while only the card from the list is known: the page is there, but not yet what you can do with it. */
+    var complete by mutableStateOf(false)
         private set
     var profileName by mutableStateOf("")
         private set
@@ -95,13 +106,15 @@ class StoryViewModel @Inject constructor(val api: KindredApi, private val foli: 
 
     fun load() {
         viewModelScope.launch {
-            state = load { api.story(storyId) }
+            val r = load { api.story(storyId) }
+            state = if (complete) state.then(r) else r
+            if (r is Load.Ready) complete = true
             if (profileName.isEmpty()) runCatching { profileName = api.me().firstName }
         }
     }
 
     fun toggleFavorite() {
-        val s = (state as? Load.Ready)?.data ?: return
+        val s = (state as? Load.Ready)?.data?.takeIf { complete } ?: return
         val on = !s.story.favorite
         state = Load.Ready(s.copy(story = s.story.copy(favorite = on)))
         viewModelScope.launch {
@@ -145,7 +158,7 @@ fun StoryScreen(
     var restart by rememberSaveable { mutableStateOf(false) }
     var confirmRestart by remember { mutableStateOf(false) }
 
-    when (val s = vm.state) {
+    Loaded(vm.state) { s -> when (s) {
         Load.Loading -> LoadingState()
         is Load.Failed -> Column(Modifier.statusBarsPadding()) {
             TopBack(onBack)
@@ -174,11 +187,11 @@ fun StoryScreen(
                     Column(Modifier.padding(20.dp).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         Text(story.intro, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "${story.chapters} chapters · ${if (story.roles.size > 1) "${story.roles.size} ways to play" else "1 role"}" +
+                            "${story.chapters} chapters" + (if (story.roles.size > 1) " · ${story.roles.size} ways to play" else if (story.roles.size == 1) " · 1 role" else "") +
                                 if (story.plays > 0) " · ${story.plays} reader${if (story.plays == 1) "" else "s"}" else "",
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text("Characters", style = MaterialTheme.typography.titleLarge)
+                        if (story.roles.isNotEmpty()) Text("Characters", style = MaterialTheme.typography.titleLarge)
                         story.roles.distinctBy { it.characterName }.forEach { r ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Art(vm.api.imageUrl(r.characterImage), null, Modifier.size(64.dp).clip(CircleShape))
@@ -200,8 +213,11 @@ fun StoryScreen(
                         Icon(if (story.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (story.favorite) "Remove from favourites" else "Add to favourites")
                     }
                 }
-                Column(
-                    Modifier.align(Alignment.BottomCenter).foliSeat().fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                AnimatedVisibility(
+                    vm.complete, Modifier.align(Alignment.BottomCenter), exit = ExitTransition.None,
+                    enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(200)),
+                ) { Column(
+                    Modifier.foliSeat().fillMaxWidth().background(MaterialTheme.colorScheme.background)
                         .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -219,7 +235,7 @@ fun StoryScreen(
                             Text(if (d.progress?.completed == true) "Read again" else "Start story")
                         }
                     }
-                }
+                } }
             }
 
             if (confirmRestart) {
@@ -244,7 +260,7 @@ fun StoryScreen(
                 )
             }
         }
-    }
+    } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

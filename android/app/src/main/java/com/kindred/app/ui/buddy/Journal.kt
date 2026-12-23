@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -57,15 +57,16 @@ import com.kindred.app.data.BuddyRepository
 import com.kindred.app.data.isoMillis
 import com.kindred.app.ui.components.ErrorState
 import com.kindred.app.ui.components.Load
+import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.MessageState
 import com.kindred.app.ui.components.TypingDots
 import com.kindred.app.ui.components.load
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class JournalViewModel @Inject constructor(private val repo: BuddyRepository, val sounds: BuddySounds) : ViewModel() {
@@ -129,7 +130,7 @@ fun JournalScreen(onBack: () -> Unit, onOpenStory: (String) -> Unit, vm: Journal
         if (buddy != null) BuddyBackdrop(remember(buddy.egg.id) { buddy.egg.colors.palette() }, light = { 0.2f }, horizon = 0.25f)
         Column(Modifier.fillMaxSize()) {
             BackBar("Our journal", onBack)
-            when (val s = vm.memories) {
+            Loaded(vm.memories) { s -> when (s) {
                 Load.Loading -> LoadingState(label = "Opening the journal")
                 is Load.Failed -> ErrorState(s.message, s.offline, onRetry = vm::load)
                 is Load.Ready -> if (buddy == null) MessageState("Nothing here yet", "Your journal starts on the day your egg hatches.") else {
@@ -170,7 +171,7 @@ fun JournalScreen(onBack: () -> Unit, onOpenStory: (String) -> Unit, vm: Journal
                         }
                     }
                 }
-            }
+            } }
         }
     }
     forgetting?.let { m ->

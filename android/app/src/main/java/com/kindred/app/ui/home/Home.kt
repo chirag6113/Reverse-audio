@@ -49,18 +49,20 @@ import com.kindred.app.ui.components.Art
 import com.kindred.app.ui.components.CreditPill
 import com.kindred.app.ui.components.ErrorState
 import com.kindred.app.ui.components.Load
+import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.ProgressRow
 import com.kindred.app.ui.components.SectionHeader
 import com.kindred.app.ui.components.StoryCover
 import com.kindred.app.ui.components.load
 import com.kindred.app.ui.components.scrim
+import com.kindred.app.ui.components.then
 import com.kindred.app.ui.foli.FoliEvent
 import com.kindred.app.ui.foli.FoliGuide
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.launch
 import java.util.Calendar
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(val api: KindredApi, private val foli: FoliGuide, private val buddies: BuddyRepository) : ViewModel() {
@@ -76,8 +78,7 @@ class HomeViewModel @Inject constructor(val api: KindredApi, private val foli: F
         if (pull) refreshing = true else if (state !is Load.Ready) state = Load.Loading
         viewModelScope.launch {
             val r = load { api.home() }
-            // A failed refresh keeps the last good home on screen instead of an error page.
-            state = if (r is Load.Failed && state is Load.Ready && !r.signedOut) state else r
+            state = state.then(r)
             refreshing = false
             if (pull && r is Load.Ready) foli.tell(FoliEvent.Refreshed)
         }
@@ -101,7 +102,7 @@ fun HomeScreen(
     vm: HomeViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(Unit) { vm.load() }
-    when (val s = vm.state) {
+    Loaded(vm.state) { s -> when (s) {
         Load.Loading -> LoadingState()
         is Load.Failed -> {
             if (s.signedOut) LaunchedEffect(Unit) { onSignedOut() }
@@ -143,7 +144,7 @@ fun HomeScreen(
                 item { Shelf("New stories", null, home.newStories, img, onOpenStory) }
             }
         }
-    }
+    } }
 }
 
 @Composable
