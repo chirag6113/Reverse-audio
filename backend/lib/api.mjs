@@ -4,16 +4,11 @@
 import { randomBytes, createHash } from "node:crypto";
 import { now, tx, getSettings } from "./db.mjs";
 import { AiError, checkInput, generateTurn, summarize } from "./ai.mjs";
+import { HttpError } from "./errors.mjs";
+import { createBuddy } from "./buddy/routes.mjs";
 import { QUICK, SCREENS, chat as foliChat, hintFor, quickAnswer } from "./companion.mjs";
 
-export class HttpError extends Error {
-  constructor(status, code, message, extra = {}) {
-    super(message);
-    this.status = status;
-    this.code = code;
-    this.extra = extra;
-  }
-}
+export { HttpError };
 
 const hash = (t) => createHash("sha256").update(t).digest("hex");
 const today = () => new Date().toISOString().slice(0, 10);
@@ -509,16 +504,21 @@ export function createApi(db, cfg) {
       }
     }
 
+    // The buddy notices story progress. It can't slow down, change or break the story.
+    const aside = regenerate ? null : buddy.noticeStory(u, { story: s, role, before: p, after: fresh, userText });
     const user = db.prepare("SELECT * FROM users WHERE id = ?").get(u.id);
     return [regenerate ? 200 : 201, {
+      ...(aside ? { buddy: aside } : {}),
       turn: turnDto(saved),
       playthrough: playthroughDto(fresh, s, role),
       credits: creditsOf(user, settings),
     }];
   }
 
+  const buddy = createBuddy(db, cfg, auth);
+
   // Route table with :id params.
-  const compiled = Object.entries(routes).map(([key, fn]) => {
+  const compiled = Object.entries({ ...routes, ...buddy.routes }).map(([key, fn]) => {
     const [method, pattern] = key.split(" ");
     const re = new RegExp("^" + pattern.replace(/:id/g, "([A-Za-z0-9_-]+)") + "$");
     return { method, re, fn };
@@ -533,6 +533,6 @@ export function createApi(db, cfg) {
     return null;
   }
   // The same handlers, for the live connection (lib/live.mjs).
-  match.live = { auth, turn: takeTurn, foli: foliMessage };
+  match.live = { auth, turn: takeTurn, foli: foliMessage, buddy: buddy.talk };
   return match;
 }

@@ -3,7 +3,7 @@
 // handlers, so credits, ages, limits and safety checks are identical to HTTP. HTTP stays as the app's backup.
 //
 // App → server   { type: "turn", id, playthroughId, text } · { type: "regenerate", id, playthroughId }
-//                { type: "foli", id, message | quick, screen, history }
+//                { type: "foli", id, message | quick, screen, history } · { type: "buddy", id, message }
 // Server → app   { type: "ready" }
 //                { type: "working", id }                     accepted, writing
 //                { type: "partial", id, scene?, dialogue? }  or  { type: "partial", id, reply }
@@ -12,7 +12,7 @@
 //                { type: "error", id, status, error, message, credits? }
 
 import { WebSocketServer } from "ws";
-import { HttpError } from "./api.mjs";
+import { HttpError } from "./errors.mjs";
 
 const MAX_SOCKETS_PER_USER = 4;
 const MAX_MESSAGES = 20; // per WINDOW_MS, per connection
@@ -23,7 +23,7 @@ function refuse(socket, status, text) {
   socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
-export function attachLive(server, { auth, turn, foli }, { onChatOpened = () => {} } = {}) {
+export function attachLive(server, { auth, turn, foli, buddy }, { onChatOpened = () => {} } = {}) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 });
 
   server.on("upgrade", (req, socket, head) => {
@@ -64,6 +64,7 @@ export function attachLive(server, { auth, turn, foli }, { onChatOpened = () => 
         if (msg.type === "turn") out = await turn(req, { text: msg.text }, String(msg.playthroughId ?? ""), false, live);
         else if (msg.type === "regenerate") out = await turn(req, {}, String(msg.playthroughId ?? ""), true, live);
         else if (msg.type === "foli") out = await foli(req, msg, live);
+        else if (msg.type === "buddy") out = await buddy(req, msg, live);
         else throw new HttpError(400, "invalid", "Unknown message type.");
         send({ type: "done", id, result: out[1] });
       } catch (e) {

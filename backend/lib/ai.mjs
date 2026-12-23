@@ -312,3 +312,17 @@ export async function askJson(db, cfg, settings, { purpose, messages, maxTokens 
   }
   throw new AiError(`all models failed: ${lastError?.message}`, { userMessage });
 }
+
+/** One short plain-text answer in the background (e.g. a summary). Null when it didn't work out. */
+export async function askText(db, cfg, settings, { purpose, messages, maxTokens = 220 }) {
+  const started = Date.now();
+  const log = (ok, error = "") => logCall(db, { purpose, model: settings.primary_model, ok, fallback: false, ms: Date.now() - started, error });
+  try {
+    const text = (await callOllama(cfg, settings.primary_model, messages, { json: false, maxTokens })).trim();
+    log(true);
+    return text;
+  } catch (e) {
+    log(false, e.message);
+    return null;
+  }
+}
