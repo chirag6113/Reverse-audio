@@ -200,12 +200,18 @@ const SETTING_RULES = {
   ad_reward_credits: [0, 100], ad_rewards_per_day: [0, 50], recent_turns: [2, 30], summary_every: [2, 50], min_turns_per_chapter: [1, 30],
 };
 
+const SETTING_LABELS = {
+  signup_credits: "Credits for new players", free_credits_daily: "Free credits per day", premium_credits_daily: "Free credits per day for Premium",
+  ad_reward_credits: "Credits per ad", ad_rewards_per_day: "Ads per player per day", recent_turns: "Recent turns sent to the AI",
+  summary_every: "Summary refresh interval", min_turns_per_chapter: "Minimum replies per chapter",
+};
+
 function cleanSettings(b) {
   const out = {};
   for (const [k, [lo, hi]] of Object.entries(SETTING_RULES)) {
     if (b[k] === undefined) continue;
     const n = Number(b[k]);
-    if (!Number.isInteger(n) || n < lo || n > hi) throw new HttpError(400, "invalid", `${k} must be a whole number from ${lo} to ${hi}`);
+    if (!Number.isInteger(n) || n < lo || n > hi) throw new HttpError(400, "invalid", `${SETTING_LABELS[k]} must be a whole number from ${lo} to ${hi}`);
     out[k] = n;
   }
   if (b.primary_model !== undefined) out.primary_model = str(b.primary_model, "primary model", 80, { required: true });
