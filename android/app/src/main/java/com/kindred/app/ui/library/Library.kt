@@ -40,6 +40,7 @@ import com.kindred.app.ui.components.ProgressRow
 import com.kindred.app.ui.components.StoryRow
 import com.kindred.app.ui.components.load
 import com.kindred.app.ui.components.then
+import com.kindred.app.ui.components.TextUpTo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -73,7 +74,7 @@ fun LibraryScreen(onContinue: (String) -> Unit, onOpenStory: (String) -> Unit, o
         Text("My stories", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp))
         PrimaryTabRow(selectedTabIndex = tab) {
             listOf("In progress", "Finished", "Favourites").forEachIndexed { i, label ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+                Tab(selected = tab == i, onClick = { tab = i }, text = { TextUpTo(1.1f) { Text(label, maxLines = 1, softWrap = false) } })
             }
         }
         when (tab) {

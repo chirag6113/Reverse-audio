@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -75,6 +76,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -373,4 +378,32 @@ fun TypingDots(label: String, modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/**
+ * Two buttons next to each other, the first one taking the spare room. When their words don't fit in one row (small screen,
+ * large text, a long name) they stand below each other instead of breaking inside a button.
+ */
+@Composable
+fun SideBySide(gap: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Layout(content, modifier.fillMaxWidth()) { items, limits ->
+    val (first, second) = items
+    val width = limits.maxWidth
+    val space = gap.roundToPx()
+    val narrow = second.maxIntrinsicWidth(Constraints.Infinity)
+    if (first.maxIntrinsicWidth(Constraints.Infinity) + space + narrow <= width) {
+        val b = second.measure(Constraints(maxWidth = narrow))
+        val a = first.measure(Constraints.fixedWidth(width - space - b.width))
+        val height = maxOf(a.height, b.height)
+        layout(width, height) { a.placeRelative(0, (height - a.height) / 2); b.placeRelative(a.width + space, (height - b.height) / 2) }
+    } else {
+        val a = first.measure(Constraints.fixedWidth(width)); val b = second.measure(Constraints.fixedWidth(width))
+        layout(width, a.height + space + b.height) { a.placeRelative(0, 0); b.placeRelative(0, a.height + space) }
+    }
+}
+
+/** For labels that share one row, like tabs: text follows the phone's text size, but only as far as the row has room. */
+@Composable
+fun TextUpTo(scale: Float, content: @Composable () -> Unit) {
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(scale)), content = content)
 }

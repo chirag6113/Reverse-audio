@@ -13,13 +13,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.ui.Alignment
-import androidx.navigation.NavBackStackEntry
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
@@ -33,9 +31,9 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -57,6 +56,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -78,6 +78,7 @@ import com.kindred.app.ui.buddy.JournalScreen
 import com.kindred.app.ui.buddy.LocalBuddySounds
 import com.kindred.app.ui.buddy.TodayScreen
 import com.kindred.app.ui.components.LoadingState
+import com.kindred.app.ui.components.TextUpTo
 import com.kindred.app.ui.explore.ExploreScreen
 import com.kindred.app.ui.foli.FoliChat
 import com.kindred.app.ui.foli.FoliOverlay
@@ -91,12 +92,12 @@ import com.kindred.app.ui.profile.CreditsScreen
 import com.kindred.app.ui.profile.ProfileScreen
 import com.kindred.app.ui.story.StoryScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltViewModel
 class RootViewModel @Inject constructor(private val session: SessionStore, private val foli: FoliStore, private val buddy: BuddyRepository, val sounds: BuddySounds) : ViewModel() {
@@ -224,7 +225,8 @@ private fun MainNav(openBuddy: Boolean, onOpened: () -> Unit, onSignedOut: () ->
             showBar, Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it }, exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it },
         ) {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+            // Five names side by side only have so much room: past a point larger text would run into its neighbour.
+            TextUpTo(1.1f) { NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Tab.entries.forEach { tab ->
                     val selected = (route.takeIf { showBar } ?: lastTab) == tab.route
                     NavigationBarItem(
@@ -234,7 +236,7 @@ private fun MainNav(openBuddy: Boolean, onOpened: () -> Unit, onSignedOut: () ->
                         label = { Text(tab.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible) },
                     )
                 }
-            }
+            } }
         }
     }
     // On the buddy's own screens Foli steps back: one little creature at a time.

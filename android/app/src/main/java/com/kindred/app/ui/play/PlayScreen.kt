@@ -71,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
@@ -447,7 +448,9 @@ private fun Composer(
                 enter = expandVertically(tween(280, easing = FastOutSlowInEasing)) + fadeIn(tween(200, delayMillis = 80)),
                 exit = shrinkVertically(tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(120)),
             ) {
-                Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // On a small screen or with large text the ideas scroll by themselves, so the story above keeps its room.
+                val most = (LocalConfiguration.current.screenHeightDp * 0.36f).dp
+                Column(Modifier.padding(bottom = 8.dp).heightIn(max = most).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("SAY SOMETHING", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
                     suggestions.forEach { s ->
                         Surface(
@@ -473,7 +476,7 @@ private fun Composer(
                 OutlinedTextField(
                     value = draft,
                     onValueChange = onDraft,
-                    placeholder = { Text("Write your own reply…") },
+                    placeholder = { Text("Your own reply…", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     maxLines = 4,
                     shape = RoundedCornerShape(24.dp),
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(

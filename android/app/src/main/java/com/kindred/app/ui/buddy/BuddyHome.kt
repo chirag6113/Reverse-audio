@@ -67,6 +67,7 @@ import androidx.compose.ui.zIndex
 import com.kindred.app.data.Buddy
 import com.kindred.app.data.Today
 import com.kindred.app.data.TodayItem
+import com.kindred.app.ui.components.SideBySide
 import com.kindred.app.ui.components.softTop
 import com.kindred.app.ui.components.underClock
 import com.kindred.app.ui.foli.rememberMotionAllowed
@@ -155,8 +156,8 @@ fun BuddyHome(
 
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (buddy.growth.ready && !stale) ReadyToGrow(buddy, colors, motion, onEvolve)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BuddyButton("Talk to ${buddy.name}", colors, onChat, Modifier.weight(1f))
+                    SideBySide(10.dp) {
+                        BuddyButton("Talk to ${buddy.name}", colors, onChat)
                         FilledTonalButton(onClick = onJournal, modifier = Modifier.heightIn(min = 54.dp)) { Icon(Icons.AutoMirrored.Rounded.MenuBook, null, Modifier.size(20.dp)); Text("Journal", Modifier.padding(start = 8.dp)) }
                     }
                     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.86f)) {

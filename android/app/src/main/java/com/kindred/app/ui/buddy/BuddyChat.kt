@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -131,11 +132,12 @@ class BuddyChatViewModel @Inject constructor(private val repo: BuddyRepository, 
 /** One line of the talk. [text] is null while the buddy is still thinking of it. The numbers are known before the server answers, so a line keeps its place. */
 internal data class TalkRow(val key: Long, val mine: Boolean, val text: String?, val problem: Boolean = false)
 
-internal fun talkRows(hello: String?, messages: List<BuddyMessage>, pending: String?, problem: String?): List<TalkRow> = buildList {
+internal fun talkRows(hello: String?, messages: List<BuddyMessage>, pending: String?, problem: String?, unsent: String? = null): List<TalkRow> = buildList {
     hello?.let { add(TalkRow(HELLO, false, it)) }
     messages.forEach { add(TalkRow(it.id, it.mine, it.text)) }
     val last = messages.lastOrNull()?.id ?: 0L
     if (pending != null) { add(TalkRow(last + 1, true, pending)); add(TalkRow(last + 2, false, null)) }
+    else if (unsent != null) add(TalkRow(last + 1, true, unsent)) // what you said stays where it was, above "Try again"
     problem?.let { add(TalkRow(PROBLEM, false, it, problem = true)) }
 }
 
@@ -188,7 +190,7 @@ private fun Chat(buddy: Buddy, messages: List<BuddyMessage>, vm: BuddyChatViewMo
     }
     // The very first time, it starts: with what it was just saying at home.
     val hello = remember { if (messages.isEmpty()) buddy.statusLine.ifBlank { "Hi!" } else null }
-    val rows = remember(messages, vm.pending, vm.problem, vm.failed) { talkRows(hello, messages, vm.pending, vm.problem) }
+    val rows = remember(messages, vm.pending, vm.problem, vm.failed) { talkRows(hello, messages, vm.pending, vm.problem, vm.failed) }
     val typing = WindowInsets.isImeVisible
     Box(Modifier.fillMaxSize()) {
         BuddyBackdrop(colors, horizon = if (typing) 0.2f else 0.33f)
@@ -210,7 +212,7 @@ private fun Chat(buddy: Buddy, messages: List<BuddyMessage>, vm: BuddyChatViewMo
             }
             Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = if (typing) 10.dp else 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = draft, onValueChange = { draft = it.take(400) }, placeholder = { Text("Say something to ${buddy.name}…", maxLines = 1) }, maxLines = 4, shape = RoundedCornerShape(24.dp),
+                    value = draft, onValueChange = { draft = it.take(400) }, placeholder = { Text("Say something…", maxLines = 1, overflow = TextOverflow.Ellipsis) }, maxLines = 4, shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = c.surfaceContainer, focusedContainerColor = c.surfaceContainer, unfocusedBorderColor = c.outlineVariant, focusedBorderColor = colors.main, cursorColor = colors.main),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }), modifier = Modifier.weight(1f),
                 )
