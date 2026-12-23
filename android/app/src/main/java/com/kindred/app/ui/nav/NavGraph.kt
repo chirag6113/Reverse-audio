@@ -132,7 +132,7 @@ private fun MainNav(openBuddy: Boolean, onOpened: () -> Unit, onSignedOut: () ->
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val showBar = Tab.entries.any { it.route == route }
+    val showBar = route == null || Tab.entries.any { it.route == route } // null: the very first moment, before Home
     val foli: FoliViewModel = hiltViewModel()
     val foliShown by foli.shown.collectAsState()
 
@@ -174,7 +174,7 @@ private fun MainNav(openBuddy: Boolean, onOpened: () -> Unit, onSignedOut: () ->
     // Each tab keeps its own room for the bar, so the page you leave doesn't stretch while the bar slides away.
     val tab = Modifier.fillMaxSize().padding(bottom = barHeight)
     var lastTab by remember { mutableStateOf(Tab.Home.route) }
-    SideEffect { if (showBar) lastTab = route!! }
+    SideEffect { if (showBar && route != null) lastTab = route }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         NavHost(
             nav, startDestination = Tab.Home.route, Modifier.fillMaxSize(),
@@ -226,7 +226,7 @@ private fun MainNav(openBuddy: Boolean, onOpened: () -> Unit, onSignedOut: () ->
         ) {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Tab.entries.forEach { tab ->
-                    val selected = (if (showBar) route else lastTab) == tab.route
+                    val selected = (route.takeIf { showBar } ?: lastTab) == tab.route
                     NavigationBarItem(
                         selected = selected,
                         onClick = { nav.switchTab(tab.route) },

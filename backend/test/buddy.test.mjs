@@ -425,3 +425,12 @@ test("deleting the account removes the buddy and keeps only anonymous counts", a
   assert.ok(s.db.prepare("SELECT COUNT(*) n FROM events").get().n > 0);
   assert.equal(s.db.prepare("SELECT COUNT(*) n FROM events WHERE user_id IS NOT NULL").get().n, 0);
 });
+
+test("a tiny story's ending is always a whole sentence", async () => {
+  const { wholeEnding } = await import("../lib/buddy/daily.mjs");
+  assert.equal(wholeEnding("Talk to the wind", "and ask him what was wrong"), "We talk to the wind and ask him what was wrong.");
+  assert.equal(wholeEnding("Knock", "the door opens. Warm bread!"), "We knock, and the door opens. Warm bread!");
+  assert.equal(wholeEnding("Knock", "It opens, and there is warm bread for two."), "It opens, and there is warm bread for two.");
+  assert.equal(wholeEnding("Knock", "“Come in!”"), "“Come in!”");
+  assert.equal(wholeEnding("Knock", "  "), "");
+});

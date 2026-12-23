@@ -67,6 +67,9 @@ class TodayViewModel @Inject constructor(private val repo: BuddyRepository, val 
     var gained by mutableStateOf<Gained?>(null)
         private set
 
+    /** What the list called it, so the page has its name from the start. */
+    val title = repo.today.value?.items?.find { it.id == id }?.title ?: "Today"
+
     fun load() { item = Load.Loading; viewModelScope.launch { if (!state.value.loaded) repo.refresh(); item = load { repo.open(id) } } }
 
     fun finish(answer: String?) {
@@ -96,7 +99,7 @@ fun TodayScreen(onBack: () -> Unit, vm: TodayViewModel = hiltViewModel()) {
         if (colors != null) BuddyBackdrop(colors, horizon = if (playing) floor else 0.34f)
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
             val s = vm.item
-            BackBar((s as? Load.Ready)?.data?.title ?: "Today", onBack)
+            BackBar((s as? Load.Ready)?.data?.title ?: vm.title, onBack)
             when {
                 s is Load.Failed -> ErrorState(s.message, s.offline, onRetry = vm::load)
                 s is Load.Ready && buddy != null && colors != null -> when {

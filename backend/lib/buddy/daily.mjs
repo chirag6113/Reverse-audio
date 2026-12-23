@@ -78,6 +78,14 @@ export async function open(db, cfg, settings, c, user, id) {
   return itemDto(db, c, user, mine(db, c, id));
 }
 
+/** Small models like to go on from the choice ("Talk to the wind" … "and ask him why"). Read on its own that is half a sentence, so it gets its beginning and its full stop back. */
+export function wholeEnding(label, ending) {
+  const text = ending.trim();
+  if (!text) return "";
+  const whole = /^\p{Ll}/u.test(text) ? `We ${label.charAt(0).toLowerCase()}${label.slice(1)}${/^(and|to|with|until|so|but|then|because|while|as|for|in|on|at|from|by)\b/.test(text) ? " " : ", and "}${text}` : text;
+  return /[.!?…]["”’')]?$/.test(whole) ? whole : `${whole}.`;
+}
+
 async function writeStory(db, cfg, settings, c, user, r) {
   const a = db.prepare("SELECT * FROM buddy_activities WHERE id = ?").get(r.activity_id);
   const backup = parse(a.content, {});
@@ -88,11 +96,11 @@ async function writeStory(db, cfg, settings, c, user, r) {
       purpose: "buddy_daily", maxTokens: 320, userMessage: "",
       messages: [
         { role: "system", content: `You are ${c.name}. ${egg.ai} Your character: ${x.traits.map((t) => t.words).join(", ")}. You tell ${user.first_name} a tiny bedtime-style adventure that you two have together. Simple words, warm and a little magical, suitable for young teenagers. No romance, no violence, no death.` },
-        { role: "user", content: `Start a tiny story about ${a.text}. Answer ONLY with JSON: {"opening": "2 short sentences, using 'we'", "question": "one short question about what we do now", "options": [{"label": "2 to 5 words", "ending": "2 short sentences that finish the story warmly"}, {"label": "...", "ending": "..."}, {"label": "...", "ending": "..."}]}` },
+        { role: "user", content: `Start a tiny story about ${a.text}. Answer ONLY with JSON: {"opening": "2 short sentences, using 'we'", "question": "one short question about what we do now", "options": [{"label": "2 to 5 words", "ending": "2 short full sentences: what happens when we do that, and a warm end"}, {"label": "...", "ending": "..."}, {"label": "...", "ending": "..."}]}` },
       ],
       parse: (raw) => {
         const o = JSON.parse(String(raw).slice(String(raw).indexOf("{"), String(raw).lastIndexOf("}") + 1));
-        const options = (Array.isArray(o.options) ? o.options : []).map((p) => ({ label: clip(p?.label, 48).replace(/[.]$/, ""), ending: fitLength(clip(p?.ending, 600), 300) })).filter((p) => p.label.length > 1 && p.ending.length > 15);
+        const options = (Array.isArray(o.options) ? o.options : []).map((p) => { const label = clip(p?.label, 48).replace(/[.]$/, ""); return { label, ending: wholeEnding(label, fitLength(clip(p?.ending, 600), 300)) }; }).filter((p) => p.label.length > 1 && p.ending.length > 15);
         const out = { opening: fitLength(clip(o.opening, 600), 260), question: clip(o.question, 100), options: options.slice(0, 3) };
         if (out.opening.length < 20 || out.question.length < 5 || new Set(options.map((p) => p.label.toLowerCase())).size < 2) throw new Error("incomplete story");
         if (!clean(JSON.stringify(out))) throw new Error("unsuitable story");

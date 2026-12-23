@@ -1,7 +1,13 @@
 <resources>
-    <style name="Theme.Kindred" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#180201</item>
-        <item name="android:navigationBarColor">#180201</item>
-        <item name="android:windowBackground">#180201</item>
+    <!-- The same background as the app's own pages (ui/theme/Theme.kt), so starting doesn't flash another colour. -->
+    <color name="page">#FBF6F3</color>
+
+    <style name="Theme.Kindred.Base" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/page</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
+
+    <style name="Theme.Kindred" parent="Theme.Kindred.Base" />
 </resources>
