@@ -19,6 +19,21 @@ The user asked to build without stopping for approval between stages.
 | Android app | `android/` | Committed (d9cf624). Onboarding, Home, Explore, Story details + role picker, Roleplay, My stories, Profile (preferences, privacy, delete account), Credits. 4 unit tests pass. Run on the Vivo phone; screenshots in `android/screenshots/v2/`. |
 | Admin panel | `backend/admin/` | Committed (1909e77). Overview, Stories + editor, Categories, Users (credit adjustments), Reports (bulk), Story analytics, AI usage, Settings. Checked in a browser against a copy of the data. |
 
+## Foli and live chat (2026-12-23, branch `c.p.a.i/companion-mascot`)
+
+| Part | Where | State |
+|---|---|---|
+| Foli, the floating guide | `android/.../ui/foli/`, `android/art/foli/` | Animated 3D-style moth: greets, gives a tour, reacts to what you do, gives tips per screen, sleeps when left alone, can be dragged or switched off. |
+| Foli's hints and chat | `backend/lib/companion.mjs` | Tips and quick answers from data; free chat through the local model, 40 messages a day (admin setting). |
+| Live chat over WebSocket | `backend/lib/live.mjs`, `android/.../data/LiveSocket.kt`, `ChatRepository.kt` | Story and Foli chats stream word by word, reconnect by themselves, and fall back to HTTP. |
+
+Tests: 45 backend, 16 Android. On the Vivo phone: sign-up, tour, hearting, story start, streaming replies, a server cut
+mid-reply with retry, "different reply", chapter 2 celebration, Foli chat, hiding Foli, empty search, large text,
+animations off, account deletion. 0 janky frames in a 5-second sample with Foli moving.
+
+Not checked: turning Foli by physically tilting the phone, phones older than Android 13 (simpler 3D), TalkBack by ear,
+and a story played to its real ending (the ending reaction is only covered by a unit test).
+
 ## Tested how
 
 - Backend: `npm test` in `backend/` (node:test, fake model servers).
@@ -35,14 +50,13 @@ The user asked to build without stopping for approval between stages.
 - **Database**: SQLite (`node:sqlite`), not PostgreSQL.
 - **Moderation**: keyword rules only; no moderation model.
 - **Small-model quality**: llama3.2:3b sometimes writes a suggestion in the character's voice instead of the player's, and the first attempt sometimes loops ("token repeat limit") — the retry usually succeeds, adding ~10 s. A bigger local model would fix both.
-- **Regenerate** on the phone: tested by the backend tests, not tapped on the phone this session.
 - **Not deployed**: runs on this PC; the phone reaches it through `adb reverse`. A real server needs HTTPS and a public host.
 - **Languages**: English only.
 
 ## How to run
 
 1. `ollama serve` (with `llama3.2:3b` pulled).
-2. `cd backend && npm start` (port 8787). First time only: `npm run setup-admin` to create the admin account — choose your own password.
+2. `cd backend && npm start` (port 8787). First time only: `npm install`, then `npm run setup-admin` to create the admin account — choose your own password.
 3. Admin panel: http://127.0.0.1:8787/admin
 4. Phone: `adb reverse tcp:8787 tcp:8787`, then install `android/app/build/outputs/apk/debug/app-debug.apk`.
 

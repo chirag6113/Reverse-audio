@@ -23,15 +23,24 @@ Characters keep their own accent colour (set in the admin panel); it tints only 
 No purple gradients, no glass blur, no emoji as icons.
 
 ## Type
-- Headlines, character names and the brand: serif (`FontFamily.Serif`, which is Noto Serif on Android). It gives the story feel.
-- Everything else uses the system sans. Body text is 16sp, never smaller than 12sp, and it follows the user's font size.
+- Headlines and story narration: Playfair Display. It gives the story feel.
+- Everything else: Inter. Body text is 16sp, never smaller than 12sp, and it follows the user's font size.
 
 ## Spacing and shape
 - 4dp grid. Screen padding is 20dp, gaps between cards are 12dp, and touch targets are at least 48dp.
 - Corners: 24dp on cards and sheets, 20dp on chat bubbles (6dp on the corner next to the speaker), and fully round on chips and buttons.
 
+## Foli, the guide
+A fluffy baby moth whose wings are storybook pages: cream body, amber eyes, coral antennae, pink-edged wings with ink flowers. Original design, generated with ChatGPT for Kindred on 2026-12-23 and picked from six ideas. (An earlier fig-shaped version was dropped.) Sources and the script that cuts them into parts: `android/art/foli/`.
+
+- **Built from parts.** Body with six faces, two wings, two antennae, plus six full poses (wave, point, cheer, read, sleep, love). Wings beat, antennae trail behind movement, eyes blink, the body breathes.
+- **3D.** A depth map per picture drives a small shader (Android 13+): near parts slide further when Foli turns, and a light moves over the shape as the phone tilts. Older phones get a plain perspective turn.
+- **Where it goes.** Floats where the player leaves it on the main tabs; sits on the reply tray or a page's bottom buttons elsewhere. Remarks there appear beside it, so they never cover the story.
+- **Manners.** One tip per visit to a screen, basic tips only once ever, every bubble can be closed, and it can be switched off in Profile. It goes quiet when something serious is on screen. It never blocks a button for good: drag it away.
+- **Reactions** live in one list: `reactionTo` in `ui/foli/FoliGuide.kt`.
+
 ## Motion
-150–300 ms, only for feedback (sending, a memory pin) or navigation. Reduced motion is respected: Compose animations follow the system animator scale.
+150–300 ms, only for feedback (sending, a memory pin) or navigation. Foli is the exception: it uses springs and moves all the time. Reduced motion is respected: Compose animations follow the system animator scale.
 
 ## States, every screen
 Loading (a skeleton or spinner where content will appear), empty (says what to do next), error (says what happened and offers a retry), offline (shows saved content and says it is offline), success (a short snackbar).
