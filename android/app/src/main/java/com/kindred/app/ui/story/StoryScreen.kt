@@ -52,7 +52,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,7 +62,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -79,9 +84,12 @@ import com.kindred.app.ui.components.Load
 import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.Tag
+import com.kindred.app.ui.components.WhiteStatusIcons
 import com.kindred.app.ui.components.load
 import com.kindred.app.ui.components.scrim
+import com.kindred.app.ui.components.softTop
 import com.kindred.app.ui.components.then
+import com.kindred.app.ui.components.underClock
 import com.kindred.app.ui.foli.FoliEvent
 import com.kindred.app.ui.foli.FoliGuide
 import com.kindred.app.ui.foli.foliSeat
@@ -168,11 +176,17 @@ fun StoryScreen(
             val d = s.data
             val story = d.story
             val ongoing = d.progress?.takeIf { !it.completed }
+            val scroll = rememberScrollState()
+            var cover by remember { mutableIntStateOf(Int.MAX_VALUE) }
+            val clock = with(LocalDensity.current) { underClock().roundToPx() }
+            val underPicture by remember(clock) { derivedStateOf { scroll.value < cover - clock } }
+            WhiteStatusIcons(underPicture)
             Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(0.9f)) {
+                Column(Modifier.fillMaxSize().softTop(underClock()) { !underPicture }.verticalScroll(scroll)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(0.9f).onSizeChanged { cover = it.height }) {
                         Art(vm.api.imageUrl(story.cover), null, Modifier.fillMaxSize())
                         Box(Modifier.fillMaxSize().background(scrim()))
+                        Box(Modifier.fillMaxWidth().height(96.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
                         Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Tag(story.category.name)

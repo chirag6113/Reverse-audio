@@ -127,8 +127,7 @@ fun BuddyHome(
                     IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Settings for ${buddy.name}") }
                 }
                 Box(Modifier.fillMaxWidth().zIndex(1f).heightIn(min = 76.dp).padding(horizontal = 24.dp), contentAlignment = Alignment.BottomCenter) {
-                    // The smaller it is, the lower its head, and the bubble belongs right above it.
-                    SpeechBubble(line, Modifier.offset(y = stage * (1f - 0.98f * ageOf(buddy.stage.number).size)))
+                    SpeechBubble(line, Modifier.overHead(stage, buddy.stage.number))
                 }
                 Box(
                     Modifier.size(stage).pointerInput(buddy.id) {

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -118,6 +119,9 @@ fun BuddyColors.ink(): Color = MaterialTheme.colorScheme.background.let { if (it
 
 /** Lines of about the same length, so one word never ends up alone. */
 fun TextStyle.balanced() = copy(lineBreak = LineBreak.Heading)
+
+/** The smaller a buddy is, the lower its head in its box of [size], and a bubble above it belongs right over the head. */
+fun Modifier.overHead(size: Dp, stage: Int): Modifier = offset(y = size * (1f - 0.98f * ageOf(stage).size))
 
 /** Something it says, in a bubble with a tail pointing down at it. */
 @Composable

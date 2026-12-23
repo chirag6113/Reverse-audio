@@ -49,7 +49,7 @@ export function hintFor(screen, ctx) {
       if (!s) return null;
       const mine = ongoing.find((p) => p.storyId === s.id);
       if (s.locked) return { id: `locked-${s.id}`, mood: "worried", text: "This one is part of Premium.", action: null };
-      if (mine) return { id: `resume-${mine.id}`, mood: "happy", text: `You left off at “${mine.chapterTitle}”.`, action: continueStory(mine) };
+      if (mine) return null; // the page's own button says where you are and takes you back
       if (s.roles > 1) return { id: `roles-${s.id}`, mood: "curious", text: `This story has ${s.roles} roles. Each one meets a different character!`, action: null };
       return { id: "story-free", mood: "happy", text: "Starting a story is free. After that, each reply uses 1 credit.", action: null };
     }

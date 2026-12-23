@@ -1,5 +1,6 @@
 package com.kindred.app.ui.buddy
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,7 +56,7 @@ import kotlinx.coroutines.delay
 
 /** Little games. There is no losing: they always end well, and the server pays once a day. */
 @Composable
-internal fun Game(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: (Float) -> Unit) {
+internal fun Game(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, onBack: () -> Unit, floor: (Float) -> Unit) {
     var started by rememberSaveable { mutableStateOf(false) }
     var over by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -62,7 +64,7 @@ internal fun Game(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: TodayV
             val puppet = rememberBuddyPuppet()
             LaunchedEffect(Unit) { puppet.speak(item.text); puppet.hop(); puppet.smile(3f) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) { SpeechBubble(item.text); BuddySprite(buddy.egg.id, buddy.stage.number, 240.dp, Modifier.standsHere(floor), puppet = puppet, glow = colors.glow) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { SpeechBubble(item.text, Modifier.overHead(240.dp, buddy.stage.number)); BuddySprite(buddy.egg.id, buddy.stage.number, 240.dp, Modifier.standsHere(floor), puppet = puppet, glow = colors.glow) }
             }
             BuddyButton("Let's play", colors, { started = true }, Modifier.fillMaxWidth().padding(vertical = 24.dp))
         } else if (over == null) when (item.game) {
@@ -71,13 +73,17 @@ internal fun Game(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: TodayV
             else -> Catch(buddy, colors, vm, floor) { n -> over = if (n > 0) "You caught $n lights!" else "They were quick! It was pretty, though." }
         } else {
             val puppet = rememberBuddyPuppet()
-            LaunchedEffect(Unit) { puppet.hop(1.4f); puppet.smile(6f); vm.sounds.call(buddy.egg.id, Call.Giggle, buddy.stage.number); vm.finish(null) }
+            LaunchedEffect(Unit) { puppet.hop(1.4f); puppet.speak(over!!); puppet.smile(6f); vm.sounds.call(buddy.egg.id, Call.Giggle, buddy.stage.number); vm.finish(null) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) { SpeechBubble(over!!); BuddySprite(buddy.egg.id, buddy.stage.number, 240.dp, Modifier.standsHere(floor), puppet = puppet, glow = colors.glow) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { SpeechBubble(over!!, Modifier.overHead(240.dp, buddy.stage.number)); BuddySprite(buddy.egg.id, buddy.stage.number, 240.dp, Modifier.standsHere(floor), puppet = puppet, glow = colors.glow) }
             }
-            // Normally the reward replaces this at once; the button is for when the connection failed.
-            vm.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
-            BuddyButton(if (vm.problem == null) "One moment…" else "Try again", colors, { vm.finish(null) }, Modifier.fillMaxWidth().padding(vertical = 24.dp), busy = vm.sending)
+            LaunchedEffect(vm.gained) { if (vm.gained != null) vm.sounds.play(Sound.Twinkle, 0.5f) }
+            Box(Modifier.heightIn(min = 44.dp).padding(top = 12.dp), contentAlignment = Alignment.Center) {
+                Crossfade(vm.gained, label = "reward") { if (it != null) Reward(it, buddy) }
+                vm.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+            }
+            val end = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp)
+            if (vm.problem != null) BuddyButton("Try again", colors, { vm.finish(null) }, end, busy = vm.sending) else BuddyButton("Back to ${buddy.name}", colors, onBack, end)
         }
     }
 }

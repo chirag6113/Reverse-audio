@@ -35,6 +35,13 @@ private val TOUR = listOf(
     TourStop("profile", FoliLook.Happy, "Change your taste and see your credits here. You can hide me here too, but I'd miss you!"),
 )
 
+/**
+ * Where the tour stands once the player is on [route]. [reached] says whether the page of stop [at] was on the screen
+ * already; until then the tour is still on its way there. Going to another stop's page by hand carries on from that
+ * one; anywhere else (-1) the tour is over, or its words would lie on top of a page they aren't about.
+ */
+internal fun tourAt(route: String, at: Int, reached: Boolean): Int = if (!reached) at else TOUR.indexOfFirst { it.route == route }
+
 /** Tips that make sense only once, ever. The rest (like "go back to your story") may return in a later visit. */
 private val ONCE = listOf("explore-ask", "library-empty", "story-free", "roles-", "play-first", "credits-how", "profile-genres")
 
@@ -73,6 +80,7 @@ class FoliViewModel @Inject constructor(
 
     private var screen = "home"
     private var tour = -1
+    private var tourReached = false
     private var nextId = 0L
     private var bursts = 0
     private var hushed = false
@@ -158,7 +166,11 @@ class FoliViewModel @Inject constructor(
     fun arrived(route: String?, storyId: String?, playthroughId: String?) {
         screen = route ?: return
         hintJob?.cancel()
-        if (tour >= 0) return
+        if (tour >= 0) {
+            val at = tourAt(route, tour, tourReached)
+            if (at >= 0) { if (at != tour) { tour = at; showStop() }; tourReached = tourReached || route == TOUR[at].route; return }
+            endTour(finished = false)
+        }
         if (route == "buddy") { bubbleJob?.cancel(); bubble = null; return } // someone else does the talking there
         if (sayingGoodbye) { sayingGoodbye = false; return }
         if (look == FoliLook.Read) show(FoliLook.Happy)
@@ -195,6 +207,7 @@ class FoliViewModel @Inject constructor(
     private fun showStop() {
         val stop = TOUR[tour]
         tourRoute = stop.route
+        tourReached = screen == stop.route
         show(stop.look)
         say(stop.text, step = tour + 1)
     }

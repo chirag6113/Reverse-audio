@@ -50,6 +50,7 @@ import com.kindred.app.ui.foli.rememberMotionAllowed
 import com.kindred.app.ui.theme.SceneStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -71,7 +72,8 @@ class TodayViewModel @Inject constructor(private val repo: BuddyRepository, val 
     fun finish(answer: String?) {
         if (sending) return
         sending = true; problem = null
-        viewModelScope.launch {
+        // Leaving the page right away must not lose what was just finished.
+        viewModelScope.launch(NonCancellable) {
             try { val r = repo.finish(id, answer); item = Load.Ready(r.item); if (!r.already) gained = r.gained } catch (e: ApiException) { problem = e.message } finally { sending = false }
         }
     }
@@ -85,7 +87,11 @@ fun TodayScreen(onBack: () -> Unit, vm: TodayViewModel = hiltViewModel()) {
     val colors = remember(buddy?.egg?.id) { buddy?.egg?.colors?.palette() }
     val waitingFor = remember(state.buddy?.id) { "${buddy?.name ?: "Your buddy"} is getting it ready" }
     Box(Modifier.fillMaxSize()) {
-        val playing = (vm.item as? Load.Ready)?.data?.let { it.kind == "game" && !it.done && vm.gained == null } == true
+        // A game that is played now also ends on its own page; one that was over already only gets a look back.
+        val game = (vm.item as? Load.Ready)?.data?.takeIf { it.kind == "game" }
+        var playedHere by rememberSaveable { mutableStateOf(false) }
+        if (game?.done == false) playedHere = true
+        val playing = game != null && playedHere
         var floor by remember { mutableFloatStateOf(0.85f) }
         if (colors != null) BuddyBackdrop(colors, horizon = if (playing) floor else 0.34f)
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
@@ -94,7 +100,7 @@ fun TodayScreen(onBack: () -> Unit, vm: TodayViewModel = hiltViewModel()) {
             when {
                 s is Load.Failed -> ErrorState(s.message, s.offline, onRetry = vm::load)
                 s is Load.Ready && buddy != null && colors != null -> when {
-                    s.data.kind == "game" && !s.data.done && vm.gained == null -> Game(s.data, buddy, colors, vm) { floor = it }
+                    playing -> Game(s.data, buddy, colors, vm, onBack) { floor = it }
                     else -> Moment(s.data, buddy, colors, vm, onBack)
                 }
                 // The first look at a moment can take a few seconds while it is written, so it keeps you company.

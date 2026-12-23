@@ -1,5 +1,7 @@
 package com.kindred.app.ui.components
 
+import android.app.Activity
+import android.content.ContextWrapper
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -14,6 +16,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +50,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -62,6 +66,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import androidx.core.view.WindowCompat
 import coil.compose.AsyncImage
 import com.kindred.app.data.Credits
 import com.kindred.app.data.Playthrough
@@ -263,6 +269,19 @@ fun Modifier.softTop(height: Dp, on: () -> Boolean = { true }): Modifier = graph
 }.drawWithContent {
     drawContent()
     if (on()) drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.1f), 1f to Color.Black, endY = height.toPx()), size = Size(size.width, height.toPx()), blendMode = BlendMode.DstIn)
+}
+
+/** White clock and battery while a dark picture lies under them ([on]); otherwise what the theme needs. */
+@Composable
+fun WhiteStatusIcons(on: Boolean) {
+    val view = LocalView.current
+    val night = isSystemInDarkTheme()
+    DisposableEffect(on, night) {
+        val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.isAppearanceLightStatusBars = !on && !night
+        onDispose { bars?.isAppearanceLightStatusBars = !night }
+    }
 }
 
 /** The height of the status bar, with a little extra: how far a page fades out under the clock. */
