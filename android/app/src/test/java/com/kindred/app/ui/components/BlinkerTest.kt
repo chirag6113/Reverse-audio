@@ -45,4 +45,26 @@ class BlinkerTest {
         repeat(12) { b.step(frame) }
         assertEquals(0f, b.lid, 0.001f)
     }
+
+    @Test fun `a new face only ever appears behind closed eyes`() {
+        repeat(40) { seed ->
+            val b = Blinker(Random(seed)); repeat(seed * 9) { b.step(frame) } // also in the middle of another blink
+            var last = b.lid; var swapped = -1; var frames = 0
+            b.closeThen(0.15f) { swapped = frames }
+            while (frames < 60) {
+                b.step(frame); frames++
+                assertTrue("jumped by ${abs(b.lid - last)}", abs(b.lid - last) < 0.32f)
+                if (swapped >= 0 && frames - 1 - swapped < 9) assertEquals("open during the fade", 1f, b.lid, 0f)
+                last = b.lid
+            }
+            assertTrue("took $swapped frames", swapped in 0..6)
+        }
+    }
+
+    @Test fun `asking for a new face twice shows the newest once`() {
+        val b = Blinker(Random(4)); val shown = mutableListOf<String>()
+        b.closeThen { shown += "a" }; b.step(frame); b.closeThen { shown += "b" }
+        repeat(60) { b.step(frame) }
+        assertEquals(listOf("b"), shown)
+    }
 }

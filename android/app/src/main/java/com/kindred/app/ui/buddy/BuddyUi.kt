@@ -55,7 +55,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -69,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kindred.app.data.BuddyMilestone
 import com.kindred.app.data.isoMillis
+import com.kindred.app.ui.components.stillPicture
 import kotlinx.coroutines.delay
 
 /** The creature's own evening light: its colour behind it, melting into the app's plum, and a soft floor to stand on. */
@@ -79,14 +85,24 @@ fun BuddyBackdrop(colors: BuddyColors, modifier: Modifier = Modifier, light: () 
     val deep by animateColorAsState(if (dark) lerp(colors.deep, base, 0.35f) else lerp(colors.main, base, 0.62f), tween(600), label = "deep")
     val main by animateColorAsState(colors.main, tween(600), label = "main")
     val horizon by animateFloatAsState(horizon, tween(500), label = "floor")
-    Canvas(modifier.fillMaxSize()) {
+    Canvas(modifier.fillMaxSize().stillPicture()) {
         val l = light()
         val c = Offset(size.width / 2f, size.height * horizon * 0.72f)
         drawRect(Brush.verticalGradient(0f to lerp(deep, base, 0.45f), horizon * 0.75f to deep, (horizon + 0.22f).coerceAtMost(1f) to base))
         drawRect(Brush.radialGradient(listOf(main.copy(alpha = 0.20f + 0.20f * l), main.copy(alpha = 0.07f + 0.05f * l), Color.Transparent), c, size.width * (0.72f + 0.12f * l)))
-        val floor = Size(size.width * 1.05f, size.width * 0.26f)
-        drawOval(Brush.radialGradient(listOf(main.copy(alpha = 0.20f), Color.Transparent), Offset(size.width / 2f, size.height * horizon), floor.width / 2f), Offset((size.width - floor.width) / 2f, size.height * horizon - floor.height / 2f), floor)
+        softOval(main.copy(alpha = 0.26f), Offset(size.width / 2f, size.height * horizon), size.width * 1.1f, size.width * 0.32f)
     }
+}
+
+/** A pool of light or shadow lying on the floor: it fades out the same way on all sides, so it never shows an edge. */
+fun DrawScope.softOval(color: Color, center: Offset, width: Float, height: Float) = scale(1f, height / width, center) {
+    drawCircle(Brush.radialGradient(0f to color, 0.45f to color.copy(alpha = color.alpha * 0.62f), 0.78f to color.copy(alpha = color.alpha * 0.16f), 1f to Color.Transparent, center = center, radius = width / 2f), width / 2f, center)
+}
+
+/** Tells the backdrop where the floor is: under the feet of whatever stands in this box, on any size of screen. */
+fun Modifier.standsHere(floor: (Float) -> Unit) = onGloballyPositioned { c ->
+    val screen = c.findRootCoordinates().size.height
+    if (screen > 0) floor((c.positionInRoot().y + c.size.height * 0.97f) / screen)
 }
 
 /** The creature's colour for words and icons, readable on the page in light and dark. */

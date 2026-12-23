@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,10 +21,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -40,6 +43,8 @@ import com.kindred.app.R
 import com.kindred.app.ui.components.Blinker
 import com.kindred.app.ui.components.DepthShader
 import com.kindred.app.ui.components.Eyes
+import com.kindred.app.ui.components.LiveCanvas
+import com.kindred.app.ui.components.patch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
@@ -106,6 +111,9 @@ fun rememberMotionAllowed(): Boolean {
     return remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
 }
 
+private const val FADE = 0.15f // seconds from one look to the next
+private const val PATCH = 1.36f // the glow and the wings reach this far beyond the picture
+
 /** Everything that moves, advanced once per frame and read only while drawing (so nothing recomposes). */
 @Stable
 private class FoliMotion {
@@ -144,7 +152,7 @@ private class FoliMotion {
         val idleY = sin(time * 0.41f + 1f) * 0.18f
         turnX += ((turn.x + push.x * 1.4f + idleX).coerceIn(-1.2f, 1.2f) - turnX) * ease(dt, 6f)
         turnY += ((turn.y + push.y * 0.8f + idleY).coerceIn(-1f, 1f) - turnY) * ease(dt, 6f)
-        fade = (fade + dt / 0.15f).coerceAtMost(1f)
+        fade = (fade + dt / FADE).coerceAtMost(1f)
         frame = time
     }
 
@@ -177,7 +185,13 @@ fun FoliSprite(
     var before by remember { mutableStateOf(look) }
     LaunchedEffect(look) {
         FoliArt.load(res, look)
-        if (look != shown) { before = shown; shown = look; if (motion) m.changed() else m.fade = 1f }
+        if (look == shown) return@LaunchedEffect
+        val swap = { before = shown; shown = look; if (motion) m.changed() else m.fade = 1f }
+        when {
+            !motion -> swap()
+            shown.eyes == 0 -> { swap(); m.lids.openFromShut(FADE) } // laughing or asleep: they're shut already
+            else -> m.lids.closeThen(FADE, swap)
+        }
     }
     val nowEnergy by rememberUpdatedState(energy)
     val nowTurn by rememberUpdatedState(turn)
@@ -192,23 +206,26 @@ fun FoliSprite(
     }
     val shader = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) DepthShader() else null }
 
-    Box(modifier.size(size)) {
-        if (glow) Canvas(Modifier.size(size)) {
+    Box(modifier.size(size), contentAlignment = Alignment.Center) { Box(Modifier.requiredSize(size * PATCH).patch(), contentAlignment = Alignment.Center) {
+        // Drawn once; only its strength changes.
+        if (glow) Canvas(Modifier.requiredSize(size * PATCH).graphicsLayer {
             m.frame
-            val pulse = 0.5f + 0.5f * sin(m.time * 1.3f)
-            val r = this.size.minDimension * 0.66f
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+            alpha = 0.76f + 0.24f * (0.5f + 0.5f * sin(m.time * 1.3f))
+        }) {
+            val r = this.size.minDimension * 0.66f / PATCH
             val warm = Color(0xFFFFB9A8); val rose = Color(0xFFF2A7C0)
             drawCircle(
                 Brush.radialGradient(
-                    0f to warm.copy(alpha = 0.26f + 0.08f * pulse), 0.35f to rose.copy(alpha = 0.15f), 0.65f to rose.copy(alpha = 0.045f), 0.85f to rose.copy(alpha = 0.010f), 1f to rose.copy(alpha = 0f),
+                    0f to warm.copy(alpha = 0.34f), 0.35f to rose.copy(alpha = 0.17f), 0.65f to rose.copy(alpha = 0.051f), 0.85f to rose.copy(alpha = 0.011f), 1f to rose.copy(alpha = 0f),
                     radius = r,
                 ),
                 radius = r,
             )
         }
-        Canvas(
-            Modifier.size(size).graphicsLayer {
-                m.frame
+        LiveCanvas(
+            clock = { m.frame }, Modifier.size(size),
+            layer = {
                 val bob = if (shown == FoliLook.Sleep) 0f else -sin(m.flapPhase * 2f * PI.toFloat() + 0.6f)
                 translationY = bob * this.size.height * 0.014f + sin(m.time * 0.9f) * this.size.height * 0.012f
                 rotationZ = -m.turnX * 2.5f
@@ -224,12 +241,11 @@ fun FoliSprite(
                 }
             },
         ) {
-            m.frame
             // Overlapped, not cross-faded, so Foli never looks see-through halfway.
             if (m.fade < 1f && before != shown) drawLook(before, m, (2f - 2f * m.fade).coerceAtMost(1f))
             drawLook(shown, m, if (before == shown) 1f else (2f * m.fade).coerceAtMost(1f))
         }
-    }
+    } }
 }
 
 private fun DrawScope.drawLook(look: FoliLook, m: FoliMotion, alpha: Float) {

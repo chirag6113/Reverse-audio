@@ -3,7 +3,7 @@ package com.kindred.app.ui.buddy
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,12 +14,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -29,6 +31,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import com.kindred.app.ui.components.Blinker
 import com.kindred.app.ui.components.DepthShader
+import com.kindred.app.ui.components.LiveCanvas
+import com.kindred.app.ui.components.patch
 import com.kindred.app.ui.foli.rememberMotionAllowed
 import kotlin.math.abs
 import kotlin.math.exp
@@ -132,13 +136,16 @@ class BuddyPuppet {
             joyLeft > 0f || f != null -> Face.Joy
             else -> Face.Calm
         }
-        if (next != face) {
-            if (face == Face.Joy) lids.openFromShut()
-            before = face; face = next; fade = if ((next == Face.Joy) != (before == Face.Joy) && Face.Talk != next && Face.Talk != before) 0f else 1f
+        when {
+            next == face -> Unit
+            next == Face.Joy -> lids.closeThen { show(Face.Joy, soft = true) } // it closes its eyes into the smile
+            else -> { if (face == Face.Joy) lids.openFromShut(); show(next, soft = face == Face.Joy) }
         }
         fade = (fade + dt / 0.11f).coerceAtMost(1f)
         frame = time
     }
+
+    private fun show(next: Face, soft: Boolean) { before = face; face = next; fade = if (soft) 0f else 1f }
 
     private fun ease(dt: Float, rate: Float) = 1f - exp(-rate * dt)
 }
@@ -182,18 +189,23 @@ fun BuddySprite(
     val shader = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) DepthShader() else null }
     val scale = if (fullSize) 1f else age.size
 
-    Box(modifier.size(size)) {
-        if (shadow) Canvas(Modifier.fillMaxSize()) {
+    // Hopping, leaning and hovering take it outside its square.
+    Box(modifier.size(size), contentAlignment = Alignment.Center) { Box(Modifier.requiredSize(size * 1.5f).patch(), contentAlignment = Alignment.Center) {
+        // Drawn once; it shrinks and fades as the buddy leaves the ground.
+        if (shadow) Canvas(Modifier.requiredSize(size).graphicsLayer {
             puppet.frame
-            val hover = manner.hover * (0.05f + 0.02f * sin(puppet.time * 1.3f))
-            val up = (puppet.lift + hover).coerceIn(0f, 0.5f)
-            val w = this.size.width * 0.62f * scale * (1f - up * 0.9f); val h = w * 0.16f
+            val up = (puppet.lift + manner.hover * (0.05f + 0.02f * sin(puppet.time * 1.3f))).coerceIn(0f, 0.5f)
+            transformOrigin = TransformOrigin(0.5f, 0.972f)
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+            scaleX = 1f - up * 0.9f; scaleY = scaleX; alpha = 1f - up
+        }) {
+            val w = this.size.width * 0.62f * scale; val h = w * 0.16f
             val c = Offset(this.size.width / 2f, this.size.height * 0.972f)
-            drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.42f * (1f - up)), Color.Transparent), c, w / 2f), Offset(c.x - w / 2f, c.y - h / 2f), Size(w, h))
+            softOval(Color.Black.copy(alpha = 0.5f), c, w * 1.1f, h * 1.25f)
         }
-        Canvas(
-            Modifier.fillMaxSize().graphicsLayer {
-                puppet.frame
+        LiveCanvas(
+            clock = { puppet.frame }, Modifier.requiredSize(size),
+            layer = {
                 val hover = manner.hover * (0.05f + 0.02f * sin(puppet.time * 1.3f))
                 translationY = -(puppet.lift * 0.42f + hover) * this.size.height * scale
                 rotationZ = puppet.lean
@@ -212,14 +224,13 @@ fun BuddySprite(
                 }
             },
         ) {
-            puppet.frame
-            val f = frames ?: return@Canvas
+            val f = frames ?: return@LiveCanvas
             val filter = white().takeIf { it > 0.01f }?.let { ColorFilter.tint(glow.copy(alpha = it.coerceAtMost(1f)), androidx.compose.ui.graphics.BlendMode.SrcAtop) }
             val lid = if (motion) puppet.lids.lid else if (puppet.asleep) 1f else 0f
             if (puppet.fade < 1f) draw(f, puppet.before, lid, 1f, filter)
             draw(f, puppet.face, lid, puppet.fade, filter)
         }
-    }
+    } }
 }
 
 private fun BuddyFrames.of(face: BuddyPuppet.Face) = when (face) {

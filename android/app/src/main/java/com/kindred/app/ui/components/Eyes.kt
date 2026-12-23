@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import kotlin.math.asin
+import kotlin.math.sin
 import kotlin.random.Random
 
 /**
@@ -21,10 +23,17 @@ class Blinker(private val random: Random = Random) {
     private var at = -1f // seconds into the current blink, below 0 when there is none
     private var wait = 1.2f + random.nextFloat() * 2f
     private var drowsy = 0f
+    private var onShut: (() -> Unit)? = null
+    private var stayShut = 0f
 
     fun step(dt: Float, asleep: Boolean = false) {
         drowsy = (drowsy + if (asleep) dt / 0.5f else -dt / 0.25f).coerceIn(0f, 1f)
-        if (at >= 0f) {
+        val swap = onShut
+        if (swap != null && (at + dt >= CLOSE || drowsy >= 1f)) {
+            at = CLOSE; onShut = null; swap()
+        } else if (at >= CLOSE && stayShut > 0f) {
+            stayShut -= dt
+        } else if (at >= 0f) {
             at += dt
             if (at >= CLOSE + HOLD + OPEN) at = -1f
         } else if (!asleep) {
@@ -35,8 +44,17 @@ class Blinker(private val random: Random = Random) {
         lid = maxOf(blink(at), smooth(drowsy))
     }
 
-    /** The eyes were already shut (a laugh): open them from there. */
-    fun openFromShut() { at = CLOSE; lid = 1f }
+    /** The eyes were already shut (a laugh): open them from there, after [wait] seconds. */
+    fun openFromShut(wait: Float = 0f) { at = CLOSE; lid = 1f; stayShut = wait; onShut = null }
+
+    /**
+     * Changes the face behind closed eyes: closes them from wherever they are, runs [swap] and opens them [wait]
+     * seconds later. Fading between two faces with open eyes would show four half-transparent ones.
+     */
+    fun closeThen(wait: Float = 0f, swap: () -> Unit) {
+        if (onShut == null) at = if (at in 0f..CLOSE) at else CLOSE * unsmooth(lid)
+        onShut = swap; stayShut = wait
+    }
 
     private fun blink(t: Float) = when {
         t < 0f -> 0f
@@ -46,6 +64,7 @@ class Blinker(private val random: Random = Random) {
     }
 
     private fun smooth(x: Float) = x.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    private fun unsmooth(y: Float) = 0.5f - sin(asin(1f - 2f * y.coerceIn(0f, 1f)) / 3f)
 
     companion object {
         const val CLOSE = 0.09f

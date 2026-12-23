@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import com.kindred.app.ui.components.LiveCanvas
+import com.kindred.app.ui.components.patch
 import com.kindred.app.ui.foli.rememberMotionAllowed
 import kotlin.math.PI
 import kotlin.math.cos
@@ -64,7 +66,7 @@ fun BuddyParticles(colors: BuddyColors, sparks: Sparks, modifier: Modifier = Mod
     }
     val shape = remember(colors.spark) { SparkShape(colors.spark) }
     val tones = remember(colors) { listOf(colors.main, colors.glow, Color(0xFFFFF4DC)) }
-    Canvas(modifier) { tick; motes.forEach { m -> shape.draw(this, m.x, m.y, m.size, m.angle, tones[m.tone], fade(m)) } }
+    LiveCanvas(clock = { tick }, modifier.patch()) { motes.forEach { m -> shape.draw(this, m.x, m.y, m.size, m.angle, tones[m.tone], fade(m)) } }
 }
 
 private fun fade(m: Mote): Float { val u = m.age / m.life; return (u * 5f).coerceAtMost(1f) * ((1f - u) * 2.5f).coerceAtMost(1f) * if (m.soft) 0.5f else 1f }

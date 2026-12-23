@@ -14,6 +14,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -34,6 +36,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import com.kindred.app.ui.components.DepthShader
+import com.kindred.app.ui.components.LiveCanvas
+import com.kindred.app.ui.components.patch
 import com.kindred.app.ui.foli.rememberMotionAllowed
 import kotlin.math.cos
 import kotlin.math.sin
@@ -112,15 +116,15 @@ fun EggSprite(
     val shader = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) DepthShader() else null }
     val lines = remember(egg) { EggCracks(egg.hashCode()) }
 
-    Box(modifier.size(height * EGG_RATIO, height)) {
-        Canvas(Modifier.fillMaxSize()) {
-            motion.frame
+    val own = Modifier.requiredSize(height * EGG_RATIO, height)
+    Box(modifier.size(height * EGG_RATIO, height), contentAlignment = Alignment.Center) { Box(Modifier.requiredSize(height * 1.5f).patch(), contentAlignment = Alignment.Center) {
+        Canvas(own) {
             val w = size.width * 0.72f; val h = w * 0.15f; val c = Offset(size.width / 2f, size.height * 0.972f)
-            drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent), c, w / 2f), Offset(c.x - w / 2f, c.y - h / 2f), Size(w, h))
+            softOval(Color.Black.copy(alpha = 0.55f), c, w * 1.1f, h * 1.25f)
         }
-        Canvas(
-            Modifier.fillMaxSize().graphicsLayer {
-                motion.frame
+        LiveCanvas(
+            clock = { motion.frame }, own,
+            layer = {
                 translationY = -motion.lift * size.height * 0.25f
                 rotationZ = motion.tilt
                 rotationY = motion.turnX * 7f
@@ -134,8 +138,7 @@ fun EggSprite(
                 }
             },
         ) {
-            motion.frame
-            val f = frames ?: return@Canvas
+            val f = frames ?: return@LiveCanvas
             val warm = warmth()
             drawEgg(f)
             // It glows from the inside, slowly, like breathing.
@@ -144,7 +147,7 @@ fun EggSprite(
             if (inner > 0.01f) drawRect(Brush.radialGradient(listOf(colors.glow.copy(alpha = inner), colors.main.copy(alpha = inner * 0.35f), Color.Transparent), Offset(size.width / 2f, size.height * 0.56f), size.height * 0.5f), blendMode = BlendMode.SrcAtop)
             lines.draw(this, cracks(), colors, 0.6f + 0.4f * pulse)
         }
-    }
+    } }
 }
 
 internal fun DrawScope.drawEgg(f: EggFrames, alpha: Float = 1f) =
