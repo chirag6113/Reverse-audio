@@ -86,7 +86,7 @@ private fun MainNav(onSignedOut: () -> Unit) {
 
     Scaffold(
         bottomBar = {
-            if (showBar) NavigationBar {
+            if (showBar) NavigationBar(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow) {
                 Tab.entries.forEach { tab ->
                     val selected = route == tab.route
                     NavigationBarItem(

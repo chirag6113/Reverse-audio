@@ -378,41 +378,59 @@ private fun Composer(
     canRegenerate: Boolean,
     onRegenerate: () -> Unit,
 ) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AnimatedVisibility(visible = !busy && suggestions.isNotEmpty(), enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                suggestions.forEach { s ->
-                    OutlinedButton(
-                        onClick = { onSend(s) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        Text(s, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start, style = MaterialTheme.typography.bodyLarge)
+    val c = MaterialTheme.colorScheme
+    Surface(
+        color = c.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, c.outlineVariant),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AnimatedVisibility(visible = !busy && suggestions.isNotEmpty(), enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SAY SOMETHING", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+                    suggestions.forEach { s ->
+                        Surface(
+                            onClick = { onSend(s) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = c.surfaceContainerHigh,
+                            contentColor = c.onSurface,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.AutoMirrored.Rounded.Send, null, Modifier.size(16.dp), tint = c.primary)
+                                Spacer(Modifier.width(12.dp))
+                                Text(s, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (canRegenerate) {
-                IconButton(onClick = onRegenerate, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Get a different reply (1 credit)") }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (canRegenerate) {
+                    IconButton(onClick = onRegenerate, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Get a different reply (1 credit)", tint = c.onSurfaceVariant) }
+                }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraft,
+                    enabled = !busy,
+                    placeholder = { Text("Write your own reply…") },
+                    maxLines = 4,
+                    shape = RoundedCornerShape(24.dp),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = c.surfaceContainer, focusedContainerColor = c.surfaceContainer,
+                        unfocusedBorderColor = c.outlineVariant,
+                    ),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (draft.isNotBlank()) onSend(draft) }),
+                    modifier = Modifier.weight(1f),
+                )
+                val canSend = !busy && draft.isNotBlank()
+                androidx.compose.material3.FilledIconButton(
+                    onClick = { onSend(draft) }, enabled = canSend, modifier = Modifier.size(48.dp),
+                ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send (1 credit)") }
             }
-            OutlinedTextField(
-                value = draft,
-                onValueChange = onDraft,
-                enabled = !busy,
-                placeholder = { Text("Or write your own reply…") },
-                maxLines = 4,
-                shape = RoundedCornerShape(24.dp),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (draft.isNotBlank()) onSend(draft) }),
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = { onSend(draft) }, enabled = !busy && draft.isNotBlank()) {
-                Icon(Icons.AutoMirrored.Rounded.Send, "Send (1 credit)", tint = if (!busy && draft.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text("Each reply uses 1 credit", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
-        Text("Each reply uses 1 credit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
 

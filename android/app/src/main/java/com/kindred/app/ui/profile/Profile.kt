@@ -64,6 +64,8 @@ import com.kindred.app.data.KindredApi
 import com.kindred.app.data.SessionStore
 import com.kindred.app.data.User
 import com.kindred.app.ui.components.ErrorState
+import com.kindred.app.ui.components.GlowCard
+import com.kindred.app.ui.components.InitialAvatar
 import com.kindred.app.ui.components.Load
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.load
@@ -138,25 +140,24 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, vm: ProfileVie
             val u = s.data
             Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                        Text(u.firstName.take(1).uppercase(), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
+                    InitialAvatar(u.firstName)
                     Column(Modifier.padding(start = 16.dp)) {
                         Text("${u.firstName} ${u.lastName}".trim(), style = MaterialTheme.typography.headlineSmall)
                         Text(if (u.adult) "Adult account" else "Teen account · mature stories hidden", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.height(20.dp))
-                Row(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(20.dp)).clickable(onClick = onCredits).padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Bolt, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text("${u.credits.total} credits", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        Text("${u.credits.free} free today · ${u.credits.paid} saved", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                GlowCard(Modifier.fillMaxWidth(), onClick = onCredits) {
+                    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Bolt, null, tint = MaterialTheme.colorScheme.tertiary)
+                        }
+                        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                            Text("${u.credits.total} credits", style = MaterialTheme.typography.titleLarge)
+                            Text("${u.credits.free} free today · ${u.credits.paid} saved", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
                 Spacer(Modifier.height(24.dp))
                 Text("Settings", style = MaterialTheme.typography.titleLarge)
@@ -243,6 +244,18 @@ private fun SettingRow(icon: ImageVector, title: String, subtitle: String, dange
     }
 }
 
+@Composable
+private fun StatChip(value: String, label: String) {
+    Row(
+        Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(value, style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.size(6.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 // ---------------- Credits ----------------
 
 @HiltViewModel
@@ -274,18 +287,20 @@ fun CreditsScreen(onBack: () -> Unit, vm: CreditsViewModel = hiltViewModel()) {
             is Load.Ready -> {
                 val c = s.data.credits
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp).widthIn(max = 640.dp)) {
-                    Column(
-                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(28.dp)).padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(Icons.Rounded.Bolt, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
-                        Text("${c.total}", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        Text("credits available", color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            "${c.free} free today · ${c.paid} saved\nFree credits top back up to ${c.dailyFree} at ${localTime(c.resetsAt)}",
-                            textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
+                    GlowCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Rounded.Bolt, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.tertiary)
+                            Text("${c.total}", style = MaterialTheme.typography.displayMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                            Text("credits available", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(16.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                StatChip("${c.free}", "free today")
+                                StatChip("${c.paid}", "saved")
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text("Free credits top back up to ${c.dailyFree} at ${localTime(c.resetsAt)}", textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     Spacer(Modifier.height(24.dp))
                     Text("How credits work", style = MaterialTheme.typography.titleLarge)

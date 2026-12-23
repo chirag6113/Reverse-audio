@@ -1,5 +1,6 @@
 package com.kindred.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -164,15 +166,47 @@ fun CreditPill(credits: Credits?, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        modifier = Modifier.semantics { contentDescription = "$label. Open credits" },
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label. Open credits" },
     ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Bolt, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(credits?.total?.toString() ?: "–", style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Bolt, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
+            Spacer(Modifier.width(6.dp))
+            Text(credits?.total?.toString() ?: "–", style = MaterialTheme.typography.titleMedium)
         }
+    }
+}
+
+/** The one "special" surface: a wine-to-plum gradient card for balances and highlights. */
+@Composable
+fun GlowCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(28.dp)
+    val brush = Brush.linearGradient(listOf(c.primaryContainer, c.surfaceContainerHigh))
+    Surface(
+        onClick = onClick ?: {},
+        enabled = onClick != null,
+        shape = shape,
+        color = Color.Transparent,
+        contentColor = c.onSurface,
+        border = BorderStroke(1.dp, c.outlineVariant),
+        modifier = modifier,
+    ) {
+        Box(Modifier.background(brush)) { content() }
+    }
+}
+
+/** Initial in a coral-to-rose circle. */
+@Composable
+fun InitialAvatar(name: String, size: androidx.compose.ui.unit.Dp = 64.dp) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(c.primary, c.secondary))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(name.take(1).uppercase(), style = MaterialTheme.typography.headlineSmall, color = c.onPrimary)
     }
 }
 

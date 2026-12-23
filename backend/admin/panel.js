@@ -23,6 +23,30 @@ function h(tag, attrs, ...kids) {
 }
 /** replaceChildren that skips null/false and flattens arrays (plain replaceChildren prints "null"). */
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+// Simple line icons drawn for this panel (24×24, stroke). Decorative: hidden from screen readers.
+const ICONS = {
+  overview: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z",
+  stories: "M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z",
+  categories: "M3 12V4h8l10 10-8 8z M8 8.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1",
+  users: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21a8 8 0 0 1 16 0",
+  reports: "M5 21V4h12l-2.5 4L17 12H5",
+  analytics: "M3 20h18 M6 20v-7 M11 20V5 M16 20v-10",
+  ai: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z",
+  settings: "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 5v4 M9 15v4",
+  bolt: "M13 2L4 14h7l-1 8 9-12h-7z",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18 M12 7v5l3 2",
+  alert: "M12 3l10 18H2z M12 10v4 M12 17.5v.5",
+  play: "M8 5v14l11-7z",
+  chat: "M4 5h16v11H9l-5 4z",
+  inbox: "M3 13l3-8h12l3 8v6H3z M3 13h5l1 2h6l1-2h5",
+};
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "icon"); svg.setAttribute("aria-hidden", "true"); svg.setAttribute("focusable", "false");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", ICONS[name] ?? ""); svg.append(p);
+  return svg;
+}
 const fmt = new Intl.NumberFormat();
 const n = (v) => fmt.format(Number(v) || 0);
 const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -152,7 +176,7 @@ function shell(content) {
   const { name } = currentRoute();
   const nav = h("nav", { class: "nav", "aria-label": "Sections" }, ROUTES.map(([id, label]) =>
     h("a", { href: `#/${id}`, class: name === id ? "active" : null, "aria-current": name === id ? "page" : null },
-      label, id === "reports" && state.openReports ? h("span", { class: "count" }, n(state.openReports)) : null)));
+      icon(id), label, id === "reports" && state.openReports ? h("span", { class: "count" }, n(state.openReports)) : null)));
   const side = h("aside", { class: "side" },
     h("div", { class: "brand" }, h("div", { class: "mark" }, "K"), h("div", {}, h("b", {}, "Kindred"), h("small", {}, "Admin panel"))),
     nav,
@@ -231,7 +255,7 @@ function dataTable({ columns, rows, empty, onRow, initialSort }) {
       class: onRow ? "clickable" : null,
       onclick: onRow ? (e) => { if (!e.target.closest("button, input, a, label")) onRow(r); } : null,
     }, columns.map((c) => h("td", { class: c.num ? "num" : null }, c.cell(r)))))
-      : h("tr", {}, h("td", { colspan: columns.length, class: "empty" }, empty)));
+      : h("tr", {}, h("td", { colspan: columns.length, class: "empty" }, icon("inbox"), empty)));
     fill(wrap, h("table", {}, thead, tbody));
   }
   draw();
@@ -246,8 +270,9 @@ function img(src, cls = "thumb") {
 async function viewOverview() {
   const o = await api("GET", "/admin/api/overview");
   state.openReports = o.openReports;
-  const stat = (label, value, hint, href, alert) =>
-    h(href ? "a" : "div", { class: `stat${alert ? " alert" : ""}`, href }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), hint ? h("div", { class: "hint" }, hint) : null);
+  const stat = (label, value, hint, href, alert, ico) =>
+    h(href ? "a" : "div", { class: `stat${alert ? " alert" : ""}`, href }, ico ? h("span", { class: "ico" }, icon(ico)) : null,
+      h("div", { class: "label" }, label), h("div", { class: "value" }, value), hint ? h("div", { class: "hint" }, hint) : null);
   const attention = [];
   if (o.openReports) attention.push(h("div", { class: "notice warn" }, h("span", {}, h("b", {}, `${n(o.openReports)} open report${o.openReports === 1 ? "" : "s"}. `), "Players flagged AI replies. ", h("a", { href: "#/reports" }, "Review them"))));
   if (o.aiFailuresToday) attention.push(h("div", { class: "notice warn" }, h("span", {}, h("b", {}, `${n(o.aiFailuresToday)} failed AI call${o.aiFailuresToday === 1 ? "" : "s"} today. `), "Players weren't charged for these. ", h("a", { href: "#/ai" }, "See errors"))));
@@ -255,13 +280,13 @@ async function viewOverview() {
     header("Overview", `Today, ${new Date().toLocaleDateString(undefined, { dateStyle: "full" })} (counts reset at midnight UTC)`),
     attention,
     h("div", { class: "stats" },
-      stat("Open reports", n(o.openReports), "Waiting for review", "#/reports", o.openReports > 0),
-      stat("Players", n(o.users), `${n(o.activeToday)} active today`, "#/users"),
-      stat("Stories started today", n(o.storiesStartedToday)),
-      stat("Replies today", n(o.turnsToday), `${n(o.creditsSpentToday)} credit${o.creditsSpentToday === 1 ? "" : "s"} spent`),
-      stat("AI failures today", n(o.aiFailuresToday), `${n(o.aiFallbacksToday)} answered by the fallback`, "#/ai", o.aiFailuresToday > 0),
-      stat("Average reply time", o.aiAvgMsToday ? `${(o.aiAvgMsToday / 1000).toFixed(1)} s` : "—", "Today, story replies", "#/ai"),
-      stat("Published stories", n(o.publishedStories), `${n(o.draftStories)} drafts`, "#/stories")));
+      stat("Open reports", n(o.openReports), "Waiting for review", "#/reports", o.openReports > 0, "reports"),
+      stat("Players", n(o.users), `${n(o.activeToday)} active today`, "#/users", false, "users"),
+      stat("Stories started today", n(o.storiesStartedToday), "Starting is free", null, false, "play"),
+      stat("Replies today", n(o.turnsToday), `${n(o.creditsSpentToday)} credit${o.creditsSpentToday === 1 ? "" : "s"} spent`, null, false, "chat"),
+      stat("AI failures today", n(o.aiFailuresToday), `${n(o.aiFallbacksToday)} answered by the fallback`, "#/ai", o.aiFailuresToday > 0, "alert"),
+      stat("Average reply time", o.aiAvgMsToday ? `${(o.aiAvgMsToday / 1000).toFixed(1)} s` : "—", "Today, story replies", "#/ai", false, "clock"),
+      stat("Published stories", n(o.publishedStories), `${n(o.draftStories)} drafts`, "#/stories", false, "stories")));
 }
 
 // ---------------------------------------------------------------- stories list
