@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,7 +57,9 @@ import com.kindred.app.ui.components.SectionHeader
 import com.kindred.app.ui.components.StoryCover
 import com.kindred.app.ui.components.load
 import com.kindred.app.ui.components.scrim
+import com.kindred.app.ui.components.softTop
 import com.kindred.app.ui.components.then
+import com.kindred.app.ui.components.underClock
 import com.kindred.app.ui.foli.FoliEvent
 import com.kindred.app.ui.foli.FoliGuide
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -111,7 +114,8 @@ fun HomeScreen(
         is Load.Ready -> PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.load(pull = true) }, modifier = Modifier.fillMaxSize()) {
             val home = s.data
             val img = vm.api::imageUrl
-            LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            val list = rememberLazyListState()
+            LazyColumn(Modifier.fillMaxSize().softTop(underClock()) { list.canScrollBackward }, list, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
                 item {
                     Row(
                         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 12.dp),

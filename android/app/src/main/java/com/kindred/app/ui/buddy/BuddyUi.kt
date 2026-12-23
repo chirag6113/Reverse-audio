@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kindred.app.data.BuddyMilestone
 import com.kindred.app.data.isoMillis
+import com.kindred.app.ui.components.spill
 import com.kindred.app.ui.components.stillPicture
 import kotlinx.coroutines.delay
 
@@ -116,8 +117,8 @@ fun TextStyle.balanced() = copy(lineBreak = LineBreak.Heading)
 @Composable
 fun SpeechBubble(text: String, modifier: Modifier = Modifier, tail: Boolean = true) {
     val color = MaterialTheme.colorScheme.surfaceContainerHigh
-    AnimatedVisibility(text.isNotBlank(), modifier, enter = scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow), initialScale = 0.7f) + fadeIn(), exit = scaleOut(targetScale = 0.9f) + fadeOut()) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+    AnimatedVisibility(text.isNotBlank(), modifier.spill(6.dp), enter = scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow), initialScale = 0.7f) + fadeIn(), exit = scaleOut(targetScale = 0.9f) + fadeOut()) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(6.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
             Surface(shape = RoundedCornerShape(22.dp), color = color, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 2.dp) {
                 Text(text, Modifier.padding(horizontal = 18.dp, vertical = 11.dp).widthIn(max = 300.dp), style = MaterialTheme.typography.bodyLarge.balanced(), textAlign = TextAlign.Center)
             }

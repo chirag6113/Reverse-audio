@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.IntSize
 import com.kindred.app.ui.components.Blinker
 import com.kindred.app.ui.components.DepthShader
 import com.kindred.app.ui.components.LiveCanvas
+import com.kindred.app.ui.components.fadedIn
 import com.kindred.app.ui.components.patch
 import com.kindred.app.ui.foli.rememberMotionAllowed
 import kotlin.math.abs
@@ -227,8 +228,8 @@ fun BuddySprite(
             val f = frames ?: return@LiveCanvas
             val filter = white().takeIf { it > 0.01f }?.let { ColorFilter.tint(glow.copy(alpha = it.coerceAtMost(1f)), androidx.compose.ui.graphics.BlendMode.SrcAtop) }
             val lid = if (motion) puppet.lids.lid else if (puppet.asleep) 1f else 0f
-            if (puppet.fade < 1f) draw(f, puppet.before, lid, 1f, filter)
-            draw(f, puppet.face, lid, puppet.fade, filter)
+            if (puppet.fade < 1f) draw(f, puppet.before, lid, filter)
+            fadedIn(puppet.fade) { draw(f, puppet.face, lid, filter) }
         }
     } }
 }
@@ -239,7 +240,7 @@ private fun BuddyFrames.of(face: BuddyPuppet.Face) = when (face) {
     BuddyPuppet.Face.Talk -> talk
 }
 
-private fun DrawScope.draw(frames: BuddyFrames, face: BuddyPuppet.Face, lid: Float, alpha: Float, filter: ColorFilter?) {
-    drawImage(frames.of(face), dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, colorFilter = filter, filterQuality = FilterQuality.Medium)
-    if (face != BuddyPuppet.Face.Joy) frames.eyes.draw(this, lid, alpha, filter)
+private fun DrawScope.draw(frames: BuddyFrames, face: BuddyPuppet.Face, lid: Float, filter: ColorFilter?) {
+    drawImage(frames.of(face), dstSize = IntSize(size.width.toInt(), size.height.toInt()), colorFilter = filter, filterQuality = FilterQuality.Medium)
+    if (face != BuddyPuppet.Face.Joy) frames.eyes.draw(this, lid, filter)
 }

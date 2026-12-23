@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -49,11 +52,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -62,7 +70,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import coil.compose.AsyncImage
 import com.kindred.app.data.Credits
 import com.kindred.app.data.Playthrough
@@ -227,6 +237,37 @@ fun InitialAvatar(name: String, size: androidx.compose.ui.unit.Dp = 64.dp) {
         Text(name.take(1).uppercase(), style = MaterialTheme.typography.headlineSmall, color = c.onPrimary)
     }
 }
+
+/** Lets a sideways-scrolling row run to the edges of the screen from inside a page with [margin] on both sides. */
+fun Modifier.edgeToEdge(margin: Dp): Modifier = layout { measurable, c ->
+    val m = margin.roundToPx()
+    val p = measurable.measure(c.copy(minWidth = c.maxWidth + 2 * m, maxWidth = c.maxWidth + 2 * m))
+    layout(c.maxWidth, p.height) { p.place(-m, 0) }
+}
+
+/**
+ * Room for the shadow of something that fades in or out. While it is see-through it is drawn as one picture, and that
+ * picture ends at its edges: a shadow sticking out was cut off to a grey box for a moment. Use it on the
+ * AnimatedVisibility, with the same padding inside.
+ */
+fun Modifier.spill(room: Dp): Modifier = layout { measurable, c ->
+    val r = room.roundToPx()
+    val p = measurable.measure(c.offset(2 * r, 2 * r))
+    layout((p.width - 2 * r).coerceAtLeast(0), (p.height - 2 * r).coerceAtLeast(0)) { p.place(-r, -r) }
+}
+
+/** What scrolls out at the top fades away over [height] instead of being cut off by a line. Free while [on] is false. */
+fun Modifier.softTop(height: Dp, on: () -> Boolean = { true }): Modifier = graphicsLayer {
+    clip = true
+    compositingStrategy = if (on()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithContent {
+    drawContent()
+    if (on()) drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.1f), 1f to Color.Black, endY = height.toPx()), size = Size(size.width, height.toPx()), blendMode = BlendMode.DstIn)
+}
+
+/** The height of the status bar, with a little extra: how far a page fades out under the clock. */
+@Composable
+fun underClock(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp
 
 /** The spinner only comes up when there is something to wait for, so a quick page doesn't blink a spinner at you first. */
 @Composable

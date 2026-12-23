@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -55,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -77,7 +79,9 @@ import com.kindred.app.ui.components.Load
 import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.load
+import com.kindred.app.ui.components.softTop
 import com.kindred.app.ui.components.then
+import com.kindred.app.ui.components.underClock
 import com.kindred.app.ui.foli.FoliEvent
 import com.kindred.app.ui.foli.FoliGuide
 import com.kindred.app.ui.foli.FoliLook
@@ -149,6 +153,8 @@ class ProfileViewModel @Inject constructor(
     }
 }
 
+private fun counted(n: Int, what: String) = if (n == 0) null else "$n $what${if (n == 1) "" else "s"}"
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, onTour: () -> Unit, vm: ProfileViewModel = hiltViewModel()) {
@@ -165,7 +171,8 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, onTour: () -> 
         }
         is Load.Ready -> {
             val u = s.data
-            Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp)) {
+            val scroll = rememberScrollState()
+            Column(Modifier.fillMaxSize().softTop(underClock()) { scroll.value > 0 }.verticalScroll(scroll).statusBarsPadding().padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InitialAvatar(u.firstName)
                     Column(Modifier.padding(start = 16.dp)) {
@@ -189,7 +196,7 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, onTour: () -> 
                 Spacer(Modifier.height(24.dp))
                 Text("Settings", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
-                SettingRow(Icons.Outlined.Tune, "Story preferences", "${u.genres.size} genre${if (u.genres.size == 1) "" else "s"} · ${u.preferredCharacters.size} character type${if (u.preferredCharacters.size == 1) "" else "s"}") { editing = true }
+                SettingRow(Icons.Outlined.Tune, "Story preferences", listOfNotNull(counted(u.genres.size, "genre"), counted(u.preferredCharacters.size, "character type")).joinToString(" · ").ifEmpty { "Pick what you like to read" }) { editing = true }
                 SettingRow(Icons.Outlined.Language, "Language", "English", onClick = null)
                 SettingRow(Icons.Outlined.Lock, "Privacy", "What Kindred stores and why") { showPrivacy = true }
                 SettingRow(Icons.Outlined.Info, "About", "Kindred ${BuildConfig.VERSION_NAME}", onClick = null)
@@ -362,7 +369,12 @@ fun CreditsScreen(onBack: () -> Unit, vm: CreditsViewModel = hiltViewModel()) {
                         "Getting a different reply uses 1 credit.",
                         "If a reply fails, nothing is charged.",
                         "Free credits are used first, then saved ones.",
-                    ).forEach { Text("•  $it", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 3.dp)) }
+                    ).forEach { line ->
+                        Row(Modifier.padding(vertical = 3.dp)) {
+                            Text("•", Modifier.width(18.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.bodyLarge)
+                            Text(line, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
                     Spacer(Modifier.height(24.dp))
                     Text("Getting more credits", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(8.dp))
@@ -371,6 +383,7 @@ fun CreditsScreen(onBack: () -> Unit, vm: CreditsViewModel = hiltViewModel()) {
                         else "Buying credits and Premium isn't available in this test build yet — it opens once Kindred is published on Google Play. Until then, your free credits top up every day.",
                         style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(Modifier.navigationBarsPadding().height(120.dp)) // so the last lines can scroll clear of Foli
                 }
             }
         } }

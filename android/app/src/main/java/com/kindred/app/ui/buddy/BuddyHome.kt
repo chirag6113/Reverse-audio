@@ -30,8 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Settings
@@ -67,6 +67,8 @@ import androidx.compose.ui.zIndex
 import com.kindred.app.data.Buddy
 import com.kindred.app.data.Today
 import com.kindred.app.data.TodayItem
+import com.kindred.app.ui.components.softTop
+import com.kindred.app.ui.components.underClock
 import com.kindred.app.ui.foli.rememberMotionAllowed
 import com.kindred.app.ui.foli.rememberPhoneTilt
 import kotlinx.coroutines.delay
@@ -110,9 +112,10 @@ fun BuddyHome(
     Box(Modifier.fillMaxSize()) {
         BuddyBackdrop(colors, light = { 0.55f + 0.45f * buddy.bond.level / 8f }, horizon = 0.54f)
         BuddyParticles(colors, sparks, Modifier.fillMaxSize(), drifting = 8)
-        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
-            val stage = minOf(maxWidth * 0.86f, maxHeight * 0.44f).coerceIn(180.dp, 420.dp)
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val stage = minOf(maxWidth * 0.86f, (maxHeight - underClock()) * 0.44f).coerceIn(180.dp, 420.dp)
+            val scroll = rememberScrollState()
+            Column(Modifier.fillMaxSize().softTop(underClock()) { scroll.value > 0 }.verticalScroll(scroll).statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(buddy.name, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

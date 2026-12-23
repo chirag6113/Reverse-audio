@@ -11,10 +11,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -63,6 +66,15 @@ fun LiveCanvas(clock: () -> Unit, modifier: Modifier = Modifier, layer: Graphics
             if (target.isHardwareAccelerated) target.drawRenderNode(picture.node) else draw.value(this)
         },
     )
+}
+
+/** Draws [content] see-through as one finished picture. Fading its parts one by one would let the lower ones shine through. */
+fun DrawScope.fadedIn(alpha: Float, content: DrawScope.() -> Unit) {
+    if (alpha <= 0f) return
+    if (alpha >= 1f) return content()
+    drawContext.canvas.saveLayer(Rect(Offset.Zero, size).inflate(size.maxDimension * 0.2f), Paint().apply { this.alpha = alpha })
+    content()
+    drawContext.canvas.restore()
 }
 
 /** For a large still background under moving things: drawn once, then reused as a picture until it changes. */

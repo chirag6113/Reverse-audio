@@ -239,7 +239,11 @@ private fun MainNav(openBuddy: Boolean, onOpened: () -> Unit, onSignedOut: () ->
     }
     // On the buddy's own screens Foli steps back: one little creature at a time.
     if (foliShown == true && (route?.startsWith("buddy") != true || foli.touring)) {
-        if (foli.talking) FoliChat(foli, onAction = follow) else FoliOverlay(foli, bottomBar = if (showBar) barHeight else systemBar, onAction = follow)
+        // It fades from its corner while the chat with the big Foli slides up.
+        AnimatedVisibility(!foli.talking, enter = EnterTransition.None, exit = fadeOut(tween(220, delayMillis = 60))) {
+            FoliOverlay(foli, bottomBar = if (showBar) barHeight else systemBar, onAction = follow)
+        }
+        if (foli.talking) FoliChat(foli, onAction = follow)
     }
     }
     }

@@ -44,12 +44,13 @@ import com.kindred.app.ui.components.Blinker
 import com.kindred.app.ui.components.DepthShader
 import com.kindred.app.ui.components.Eyes
 import com.kindred.app.ui.components.LiveCanvas
+import com.kindred.app.ui.components.fadedIn
 import com.kindred.app.ui.components.patch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * How Foli looks. Looks with a [face] use the layered rig (body + flapping wings + swaying antennae);
@@ -156,7 +157,8 @@ private class FoliMotion {
         frame = time
     }
 
-    fun changed() { fade = 0f; squashSpeed -= 3.4f }
+    /** A quick crouch. It is at its lowest about when the eyes are shut, which is when a new pose takes over. */
+    fun crouch() { squashSpeed -= 3.4f }
 
     private fun ease(dt: Float, rate: Float) = 1f - exp(-rate * dt)
 }
@@ -183,15 +185,16 @@ fun FoliSprite(
     val m = remember { FoliMotion() }
     var shown by remember { mutableStateOf(look) }
     var before by remember { mutableStateOf(look) }
+    var wanted by remember { mutableStateOf(look) }
     LaunchedEffect(look) {
         FoliArt.load(res, look)
-        if (look == shown) return@LaunchedEffect
-        val swap = { before = shown; shown = look; if (motion) m.changed() else m.fade = 1f }
-        when {
-            !motion -> swap()
-            shown.eyes == 0 -> { swap(); m.lids.openFromShut(FADE) } // laughing or asleep: they're shut already
-            else -> m.lids.closeThen(FADE, swap)
-        }
+        if (look == wanted) return@LaunchedEffect
+        wanted = look
+        // Only the face changes: it fades. The whole body changes: like in a drawn film the new pose is simply there,
+        // at the bottom of a crouch and with the eyes shut. Fading between two poses would show both, see-through.
+        val sameBody = shown.layered && look.layered
+        val swap = { before = shown; shown = wanted; m.fade = if (motion && before.layered && wanted.layered) 0f else 1f }
+        if (motion) { m.crouch(); m.lids.closeThen(if (sameBody) FADE else 0.05f, swap) } else swap()
     }
     val nowEnergy by rememberUpdatedState(energy)
     val nowTurn by rememberUpdatedState(turn)
@@ -241,38 +244,37 @@ fun FoliSprite(
                 }
             },
         ) {
-            // Overlapped, not cross-faded, so Foli never looks see-through halfway.
-            if (m.fade < 1f && before != shown) drawLook(before, m, (2f - 2f * m.fade).coerceAtMost(1f))
-            drawLook(shown, m, if (before == shown) 1f else (2f * m.fade).coerceAtMost(1f))
+            if (m.fade < 1f) drawLook(before, m)
+            fadedIn(m.fade) { drawLook(shown, m) }
         }
     } }
 }
 
-private fun DrawScope.drawLook(look: FoliLook, m: FoliMotion, alpha: Float) {
-    if (!look.layered) { layer(FoliArt[look.pose], alpha); FoliArt.eyes(look)?.draw(this, m.lids.lid, alpha); return }
+private fun DrawScope.drawLook(look: FoliLook, m: FoliMotion) {
+    if (!look.layered) { layer(FoliArt[look.pose]); FoliArt.eyes(look)?.draw(this, m.lids.lid); return }
     val k = size.width / 512f
     val beat = m.flapPhase * 2f * PI.toFloat()
     // A real wingbeat isn't a sine wave: quick down, slower up.
     val fold = (0.5f + 0.5f * sin(beat + 0.45f * sin(beat))) * m.flapDepth
     val turn = m.turnX * 0.10f
-    wing(FoliArt[R.drawable.foli_wing_l], pivotX = 192f * k, open = 1f - fold + turn, droop = fold * 9f, alpha)
-    wing(FoliArt[R.drawable.foli_wing_r], pivotX = 366f * k, open = 1f - fold - turn, droop = -fold * 9f, alpha)
-    layer(FoliArt[look.face] ?: FoliArt[R.drawable.foli_body_happy], alpha)
-    if (FoliArt[look.face] != null) FoliArt.eyes(look)?.draw(this, m.lids.lid, alpha)
+    wing(FoliArt[R.drawable.foli_wing_l], pivotX = 192f * k, open = 1f - fold + turn, droop = fold * 9f)
+    wing(FoliArt[R.drawable.foli_wing_r], pivotX = 366f * k, open = 1f - fold - turn, droop = -fold * 9f)
+    layer(FoliArt[look.face] ?: FoliArt[R.drawable.foli_body_happy])
+    if (FoliArt[look.face] != null) FoliArt.eyes(look)?.draw(this, m.lids.lid)
     val sway = sin(m.time * 2.3f) * 1.6f
-    antenna(FoliArt[R.drawable.foli_ant_l], Offset(252f * k, 134f * k), m.antennae * 0.5f + sway - fold * 5f, alpha)
-    antenna(FoliArt[R.drawable.foli_ant_r], Offset(308f * k, 132f * k), m.antennae * 0.5f - sway + fold * 5f, alpha)
+    antenna(FoliArt[R.drawable.foli_ant_l], Offset(252f * k, 134f * k), m.antennae * 0.5f + sway - fold * 5f)
+    antenna(FoliArt[R.drawable.foli_ant_r], Offset(308f * k, 132f * k), m.antennae * 0.5f - sway + fold * 5f)
 }
 
-private fun DrawScope.wing(image: ImageBitmap?, pivotX: Float, open: Float, droop: Float, alpha: Float) =
-    withTransform({ val p = Offset(pivotX, size.height * 0.6f); rotate(droop, p); scale(open.coerceIn(0.2f, 1.08f), 1f, p) }) { layer(image, alpha) }
+private fun DrawScope.wing(image: ImageBitmap?, pivotX: Float, open: Float, droop: Float) =
+    withTransform({ val p = Offset(pivotX, size.height * 0.6f); rotate(droop, p); scale(open.coerceIn(0.2f, 1.08f), 1f, p) }) { layer(image) }
 
-private fun DrawScope.antenna(image: ImageBitmap?, root: Offset, degrees: Float, alpha: Float) =
-    withTransform({ rotate(degrees, root) }) { layer(image, alpha) }
+private fun DrawScope.antenna(image: ImageBitmap?, root: Offset, degrees: Float) =
+    withTransform({ rotate(degrees, root) }) { layer(image) }
 
-private fun DrawScope.layer(image: ImageBitmap?, alpha: Float) {
-    if (image == null || alpha <= 0f) return
-    drawImage(image, dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, filterQuality = FilterQuality.Medium)
+private fun DrawScope.layer(image: ImageBitmap?) {
+    if (image == null) return
+    drawImage(image, dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Medium)
 }
 
 /** A still-friendly size for lists, empty states and dialogs. */

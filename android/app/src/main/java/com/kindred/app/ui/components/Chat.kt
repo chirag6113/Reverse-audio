@@ -22,7 +22,6 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
@@ -74,7 +73,7 @@ fun <T> ChatColumn(
         start = contentPadding.calculateStartPadding(LocalLayoutDirection.current), end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
         top = contentPadding.calculateTopPadding() + SPARE, bottom = contentPadding.calculateBottomPadding(),
     )
-    LazyColumn(modifier.clipToBounds().then(SlideElement(list, motion)), list, above, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(spacing, Alignment.Top)) {
+    LazyColumn(modifier.softTop(20.dp).then(SlideElement(list, motion)), list, above, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(spacing, Alignment.Top)) {
         items(rows.size, key = { key(rows[rows.lastIndex - it]) }) { i ->
             val r = rows[rows.lastIndex - i]
             val fresh = remember { motion && known.add(key(r)) }

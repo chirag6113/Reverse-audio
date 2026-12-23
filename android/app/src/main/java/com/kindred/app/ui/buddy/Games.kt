@@ -46,9 +46,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kindred.app.data.Buddy
 import com.kindred.app.data.TodayItem
+import com.kindred.app.ui.components.LiveCanvas
+import com.kindred.app.ui.components.patch
 import com.kindred.app.ui.foli.rememberMotionAllowed
-import kotlinx.coroutines.delay
 import kotlin.random.Random
+import kotlinx.coroutines.delay
 
 /** Little games. There is no losing: they always end well, and the server pays once a day. */
 @Composable
@@ -127,7 +129,7 @@ private fun Catch(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: 
             },
         ) {
             BuddySprite(buddy.egg.id, buddy.stage.number, 170.dp, Modifier.align(Alignment.BottomCenter).standsHere(floor), puppet = puppet, glow = colors.glow)
-            Canvas(Modifier.fillMaxSize()) { tick; lights.forEach { if (!it.gone) shape.draw(this, it.x, it.y, it.size, it.spin * (tick / 1e9f % 60f), colors.glow, 1f) } }
+            LiveCanvas(clock = { tick }, Modifier.fillMaxSize().patch()) { lights.forEach { if (!it.gone) shape.draw(this, it.x, it.y, it.size, it.spin * (tick / 1e9f % 60f), colors.glow, 1f) } }
             BuddyParticles(colors, sparks, Modifier.fillMaxSize(), drifting = 0)
         }
     }

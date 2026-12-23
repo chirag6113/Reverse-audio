@@ -88,10 +88,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kindred.app.data.FoliAction
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.kindred.app.ui.components.spill
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val FloatSize = 104.dp
 private const val SEATED_SCALE = 0.76f
@@ -237,10 +238,10 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
                     x.coerceIn(margin, (w - bubbleSize.width - margin).coerceAtLeast(margin)).roundToInt(),
                     (head - bubbleSize.height - 2.dp.toPx()).coerceAtLeast(statusBar + margin).roundToInt(),
                 )
-            },
+            }.spill(24.dp),
         ) {
             last?.let { b ->
-                Bubble(b, onRight, beside, below, motion, Modifier.onSizeChanged { bubbleSize = it }, onClose = vm::dismiss, onNext = vm::nextStop) { a -> vm.dismiss(); b.run?.invoke() ?: onAction(a) }
+                Bubble(b, onRight, beside, below, motion, Modifier.padding(24.dp).onSizeChanged { bubbleSize = it }, onClose = vm::dismiss, onNext = vm::nextStop) { a -> vm.dismiss(); b.run?.invoke() ?: onAction(a) }
             }
         }
 

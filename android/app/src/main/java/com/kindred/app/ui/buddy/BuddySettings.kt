@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,7 +69,7 @@ fun BuddySettings(buddy: Buddy, vm: BuddyViewModel, onBack: () -> Unit) {
             Text("What it remembers", style = MaterialTheme.typography.titleMedium)
             Text("Your talks and the journal are kept on Kindred's server so ${buddy.name} can remember them. You can remove things it learned about you from the journal. Deleting your account removes everything.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            TextButton(onClick = { vm.problem = null; leaving = true }) { Text("Say goodbye and start over", color = c.error) }
+            TextButton(onClick = { vm.problem = null; leaving = true }, contentPadding = PaddingValues(vertical = 8.dp)) { Text("Say goodbye and start over", color = c.error) }
         }
     }
 

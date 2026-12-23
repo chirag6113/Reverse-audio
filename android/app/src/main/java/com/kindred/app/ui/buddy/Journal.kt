@@ -61,6 +61,7 @@ import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.MessageState
 import com.kindred.app.ui.components.TypingDots
+import com.kindred.app.ui.components.edgeToEdge
 import com.kindred.app.ui.components.load
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.text.DateFormat
@@ -151,7 +152,7 @@ fun JournalScreen(onBack: () -> Unit, onOpenStory: (String) -> Unit, vm: Journal
                             }
                         }
                         item(key = "filters") {
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.edgeToEdge(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FILTERS.forEach { (id, name) -> FilterChip(selected = filter == id, onClick = { filter = id }, label = { Text(name, maxLines = 1) }) }
                             }
                         }

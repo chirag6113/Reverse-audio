@@ -76,19 +76,19 @@ class Blinker(private val random: Random = Random) {
 /** The blinking parts of one face (android/art/eyes.py). [n]: cell width and height, then x, y and closing line per eye, on a 512 canvas. */
 class Eyes(private val atlas: ImageBitmap, private val n: IntArray) {
     /** Draws the lids over a face that has just been drawn at the same size. Mirrors `blink` in eyes.py. */
-    fun draw(scope: DrawScope, lid: Float, alpha: Float = 1f, filter: ColorFilter? = null) = with(scope) {
-        if (lid <= 0.001f || alpha <= 0f) return@with
+    fun draw(scope: DrawScope, lid: Float, filter: ColorFilter? = null) = with(scope) {
+        if (lid <= 0.001f) return@with
         val k = size.width.toInt() / 512f
         val squeeze = 1f - 0.86f * (lid / 0.8f).coerceAtMost(1f)
         withTransform({ scale(k, k, Offset.Zero) }) {
             for (eye in 0 until (n.size - 2) / 3) {
                 val x = n[2 + eye * 3]; val y = n[3 + eye * 3]; val line = n[4 + eye * 3]
-                part(eye, SKIN, x, y, alpha, filter)
+                part(eye, SKIN, x, y, 1f, filter)
                 // One of the two is always solid, so the eye never thins out halfway.
                 val open = ((0.92f - lid) / 0.17f).coerceIn(0f, 1f)
-                if (open > 0f) withTransform({ scale(1f, squeeze, Offset(0f, line.toFloat())) }) { part(eye, OPEN, x, y, alpha * open, filter) }
+                if (open > 0f) withTransform({ scale(1f, squeeze, Offset(0f, line.toFloat())) }) { part(eye, OPEN, x, y, open, filter) }
                 val shut = ((lid - 0.6f) / 0.15f).coerceIn(0f, 1f)
-                if (shut > 0f) part(eye, SHUT, x, y, alpha * shut, filter)
+                if (shut > 0f) part(eye, SHUT, x, y, shut, filter)
             }
         }
     }
