@@ -122,6 +122,7 @@ function currentRoute() {
 
 let lastHash = location.hash;
 window.addEventListener("hashchange", async () => {
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close()); // an edit window belongs to the page it was opened on
   if (state.dirty) {
     const leave = await confirmBox({ title: "Leave without saving?", body: "Your unsaved changes will be lost.", ok: "Leave", danger: true });
     if (!leave) { history.replaceState(null, "", lastHash || "#/overview"); return; }

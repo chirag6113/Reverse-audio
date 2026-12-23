@@ -261,3 +261,5 @@ dialog.wide .form-grid { margin-top: 16px; }
 dialog.wide input[type=color] { width: 64px; height: 40px; padding: 4px; }
 dialog.wide .list-edit .row select { width: auto; flex: 0 0 150px; }
 @media (max-width: 720px) { dialog.wide .list-edit .row { flex-wrap: wrap; } }
+
+dialog input[type="color"] { display: block; width: 64px; height: 40px; margin-top: 6px; padding: 4px; }
