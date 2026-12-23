@@ -125,7 +125,6 @@ class BuddyRepository @Inject constructor(
         } catch (e: NotConnected) {
             api.chat(message)
         } catch (e: ConnectionLost) {
-            onPartial(null)
             findAnswer(message, before) ?: throw ApiException(0, "offline", "I lost you for a moment. Can you say that again?")
         }
         r.buddy?.let { show(it) }; party(r.milestones, r.gained.levelUp)

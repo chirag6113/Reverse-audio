@@ -1,30 +1,28 @@
 package com.kindred.app.ui.foli
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -46,7 +44,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,19 +63,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kindred.app.data.FoliAction
 import com.kindred.app.data.LiveStatus
+import com.kindred.app.ui.components.ChatColumn
 import com.kindred.app.ui.components.TypingDots
-import kotlinx.coroutines.delay
+import com.kindred.app.ui.components.appear
 import kotlinx.coroutines.launch
 
 private val QUESTIONS = listOf("pick" to "Pick a story for me", "next" to "What should I do next?", "how" to "How does this work?", "credits" to "How do credits work?")
 
 /** The chat with Foli, over the live connection. Free, with a daily limit set in the admin panel. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FoliChat(vm: FoliViewModel, onAction: (FoliAction) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val list = rememberLazyListState()
     val c = MaterialTheme.colorScheme
     val connection by vm.connection.collectAsState()
     val motion = rememberMotionAllowed()
@@ -87,17 +84,10 @@ fun FoliChat(vm: FoliViewModel, onAction: (FoliAction) -> Unit) {
     fun leave(then: () -> Unit = {}) { scope.launch { sheet.hide() }.invokeOnCompletion { vm.closeChat(); then() } }
     fun send() { if (draft.isNotBlank() && !vm.waiting) { vm.ask(draft); draft = "" } }
 
-    val last = vm.messages.lastOrNull()
-    LaunchedEffect(vm.messages.size, last?.text?.length, last?.action) {
-        if (vm.messages.isEmpty()) return@LaunchedEffect
-        list.animateScrollToItem(vm.messages.lastIndex, 10_000)
-        if (last?.action != null) { delay(350); list.animateScrollToItem(vm.messages.lastIndex, 10_000) } // its button grows in after the text
-    }
-
     ModalBottomSheet(onDismissRequest = vm::closeChat, sheetState = sheet, containerColor = c.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding().navigationBarsPadding()) {
             // While typing, Foli steps aside so the conversation has room.
-            val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            val typing = WindowInsets.isImeVisible
             val size by animateDpAsState(if (typing) 72.dp else 148.dp, spring(0.7f, 300f), label = "foli header")
             Row(
                 Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, c.primaryContainer.copy(alpha = 0.35f), Color.Transparent))).padding(bottom = 6.dp),
@@ -112,13 +102,8 @@ fun FoliChat(vm: FoliViewModel, onAction: (FoliAction) -> Unit) {
                 }
                 if (typing) Presence(connection, Modifier.padding(start = 10.dp))
             }
-            LazyColumn(
-                state = list,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(vm.messages, key = { it.id }) { m -> Message(m, Modifier.animateItem()) { a -> leave { onAction(a) } } }
+            ChatColumn(vm.messages, key = { it.id }, follow = vm.waiting, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { m ->
+                Message(m, partial = { vm.partial }) { a -> leave { onAction(a) } }
             }
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(QUESTIONS) { (kind, label) -> Question(label, enabled = !vm.waiting) { vm.askQuick(kind, label) } }
@@ -175,27 +160,31 @@ private fun Presence(connection: LiveStatus, modifier: Modifier = Modifier) {
 @Composable
 private fun Question(label: String, enabled: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    // Softly, because some answers are there at once and a button that turns grey for one frame looks like a fault.
+    val strength by animateFloatAsState(if (enabled) 1f else 0.45f, tween(220), label = "question")
     SuggestionChip(
+        modifier = Modifier.graphicsLayer { alpha = strength },
         onClick = onClick, enabled = enabled, label = { Text(label) }, shape = CircleShape,
-        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = c.secondaryContainer, labelColor = c.onSecondaryContainer),
+        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = c.secondaryContainer, labelColor = c.onSecondaryContainer, disabledContainerColor = c.secondaryContainer, disabledLabelColor = c.onSecondaryContainer),
         border = null,
     )
 }
 
 @Composable
-private fun Message(m: FoliMessage, modifier: Modifier, onAction: (FoliAction) -> Unit) {
+private fun Message(m: FoliMessage, partial: () -> String, onAction: (FoliAction) -> Unit) {
     val c = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth(), horizontalArrangement = if (m.mine) Arrangement.End else Arrangement.Start) {
+    val text = if (m.writing) partial() else m.text
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.mine) Arrangement.End else Arrangement.Start) {
         Surface(
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = if (m.mine) 6.dp else 20.dp, bottomStart = if (m.mine) 20.dp else 6.dp),
             color = if (m.mine) c.primary else c.surfaceContainerHigh,
             contentColor = if (m.mine) c.onPrimary else c.onSurface,
             modifier = Modifier.widthIn(max = 300.dp),
         ) {
-            Column(Modifier.animateContentSize().padding(horizontal = 16.dp, vertical = 11.dp)) {
-                if (m.writing && m.text.isEmpty()) TypingDots("Foli is thinking")
-                else Text(m.text, style = MaterialTheme.typography.bodyLarge, color = if (m.failed) c.error else Color.Unspecified)
-                m.action?.let { a -> Spacer(Modifier.height(8.dp)); SmallButton(a.label) { onAction(a) } }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
+                if (text.isEmpty()) TypingDots("Foli is thinking")
+                else Text(text, style = MaterialTheme.typography.bodyLarge, color = if (m.failed) c.error else Color.Unspecified, modifier = Modifier.appear(!m.mine))
+                m.action?.let { a -> Box(Modifier.padding(top = 8.dp).appear(true)) { SmallButton(a.label) { onAction(a) } } }
             }
         }
     }

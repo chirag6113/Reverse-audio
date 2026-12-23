@@ -56,7 +56,25 @@ private data class LiveMessage(
     val message: String = "",
     val credits: Credits? = null,
     val result: JsonElement? = null,
+    val again: Boolean = false,
 )
+
+/**
+ * What to show of an answer while it's being written. When the server has to start over for a technical reason
+ * (`reset` with `again`), the words stay until the new attempt has caught up, so nothing on screen vanishes.
+ * A plain `reset` (the text wasn't allowed) clears it at once.
+ */
+internal class GrowingText {
+    private var shown: LivePartial? = null
+    private var keep = 0
+
+    /** The text to show now, or null when nothing changes. */
+    fun next(p: LivePartial): LivePartial? = if (p.length < keep) null else { keep = 0; shown = p; p }
+    fun startOver() { keep = shown?.length ?: 0 }
+    fun clear() { shown = null; keep = 0 }
+
+    private val LivePartial.length get() = scene.length + dialogue.length + reply.length
+}
 
 /**
  * The app's one live connection (WebSocket) to the backend, shared by the story screen and Foli's chat.
@@ -145,13 +163,14 @@ class LiveSocket @Inject constructor(client: OkHttpClient, private val json: Jso
 
     /**
      * Sends one message and waits for its answer. [onPartial] gets the text as it's written, or null when it
-     * should be cleared. Throws [NotConnected], [ConnectionLost], or [ApiException] if the server refused.
+     * must be cleared (see [GrowingText]). Throws [NotConnected], [ConnectionLost], or [ApiException] if the server refused.
      */
     suspend fun <T> ask(type: String, result: KSerializer<T>, fields: JsonObjectBuilder.() -> Unit, onPartial: (LivePartial?) -> Unit = {}): T {
         withTimeoutOrNull(CONNECT_WAIT_MS) { status.first { it == LiveStatus.Live } } ?: throw NotConnected()
         val id = UUID.randomUUID().toString()
         val inbox = Channel<LiveMessage>(Channel.UNLIMITED)
         waiting[id] = inbox
+        val text = GrowingText()
         try {
             val body: JsonObject = buildJsonObject { put("type", type); put("id", id); fields() }
             val sent = synchronized(lock) { socket }?.send(json.encodeToString(JsonObject.serializer(), body)) ?: false
@@ -159,8 +178,8 @@ class LiveSocket @Inject constructor(client: OkHttpClient, private val json: Jso
             return withTimeoutOrNull(ANSWER_WAIT_MS) {
                 for (m in inbox) {
                     when (m.type) {
-                        "partial" -> onPartial(LivePartial(m.scene, m.dialogue, m.reply))
-                        "reset" -> onPartial(null)
+                        "partial" -> text.next(LivePartial(m.scene, m.dialogue, m.reply))?.let(onPartial)
+                        "reset" -> if (m.again) text.startOver() else { text.clear(); onPartial(null) }
                         "done" -> return@withTimeoutOrNull json.decodeFromJsonElement(result, m.result!!)
                         "error" -> throw ApiException(m.status, m.error, m.message, m.credits)
                     }

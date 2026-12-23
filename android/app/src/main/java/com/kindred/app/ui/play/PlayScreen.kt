@@ -1,34 +1,34 @@
 package com.kindred.app.ui.play
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.runtime.collectAsState
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -49,7 +49,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -59,18 +58,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -83,6 +86,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewModelScope
 import com.kindred.app.data.ApiException
+import com.kindred.app.data.BuddyAside
+import com.kindred.app.data.BuddyRepository
 import com.kindred.app.data.ChatRepository
 import com.kindred.app.data.Credits
 import com.kindred.app.data.KindredApi
@@ -91,15 +96,16 @@ import com.kindred.app.data.LiveStatus
 import com.kindred.app.data.PlaySession
 import com.kindred.app.data.Turn
 import com.kindred.app.data.TurnResult
-import com.kindred.app.ui.components.Art
-import com.kindred.app.data.BuddyAside
-import com.kindred.app.data.BuddyRepository
 import com.kindred.app.ui.buddy.AsideCard
+import com.kindred.app.ui.components.Art
+import com.kindred.app.ui.components.ChatColumn
 import com.kindred.app.ui.components.CreditPill
 import com.kindred.app.ui.components.ErrorState
 import com.kindred.app.ui.components.Load
+import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.TypingDots
+import com.kindred.app.ui.components.appear
 import com.kindred.app.ui.components.load
 import com.kindred.app.ui.foli.FoliEvent
 import com.kindred.app.ui.foli.FoliGuide
@@ -107,11 +113,11 @@ import com.kindred.app.ui.foli.LocalFoli
 import com.kindred.app.ui.foli.foliSeat
 import com.kindred.app.ui.theme.SceneStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /** One-off things the screen shows once: a snackbar, a sheet or a dialog. */
 sealed interface PlayEvent {
@@ -148,8 +154,11 @@ class PlayViewModel @Inject constructor(
     fun disconnect() = chat.close()
 
     fun load() {
+        if (busy) return // an answer is on its way and brings the newest state with it
         viewModelScope.launch {
-            state = load { api.playthrough(id) }
+            // Coming back to the screen refreshes quietly: what's there stays until, and unless, something newer arrives.
+            val fresh = load { api.playthrough(id) }
+            if (!busy && !(fresh is Load.Failed && state is Load.Ready)) state = fresh
             // You left while the story was answering: show that, and pick the answer up when it's ready.
             while ((state as? Load.Ready)?.data?.busy == true && !busy) {
                 delay(1_500)
@@ -165,12 +174,14 @@ class PlayViewModel @Inject constructor(
 
     val busy get() = pending != null || regenerating
 
-    fun send(text: String) {
-        val session = (state as? Load.Ready)?.data ?: return
+    /** False when it couldn't be sent now (the last answer is still being written). */
+    fun send(text: String): Boolean {
+        val session = (state as? Load.Ready)?.data ?: return false
         val clean = text.trim()
-        if (clean.isEmpty() || busy || session.busy) return
+        if (clean.isEmpty() || busy || session.busy) return false
         pending = clean
         answer(session, clean) { r -> session.turns + r.turn }
+        return true
     }
 
     fun regenerate() {
@@ -251,12 +262,12 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
         vm.events.collect { e ->
             when (e) {
                 is PlayEvent.Error -> {
-                    if (e.retryText != null) draft = e.retryText
+                    if (e.retryText != null && draft.isBlank()) draft = e.retryText
                     // Foli says it if it's around; otherwise a normal message at the bottom.
-                    val retry = e.retryText?.let { text -> { draft = ""; vm.send(text) } }
+                    val retry = e.retryText?.let { text -> { if (vm.send(text) && draft == text) draft = "" } }
                     if (foli?.here == true) { foli.tell(FoliEvent.Problem(e.message, retry)); return@collect }
                     val r = snackbar.showSnackbar(e.message, actionLabel = if (e.retryText != null) "Retry" else null, duration = SnackbarDuration.Long)
-                    if (r == SnackbarResult.ActionPerformed && e.retryText != null) { draft = ""; vm.send(e.retryText) }
+                    if (r == SnackbarResult.ActionPerformed && e.retryText != null && vm.send(e.retryText) && draft == e.retryText) draft = ""
                 }
                 is PlayEvent.OutOfCredits -> outOfCredits = e
                 is PlayEvent.Crisis -> crisis = e.message
@@ -265,7 +276,7 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
         }
     }
 
-    when (val s = vm.state) {
+    Loaded(vm.state) { s -> when (s) {
         Load.Loading -> LoadingState()
         is Load.Failed -> Column(Modifier.statusBarsPadding()) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
@@ -275,72 +286,48 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
             val session = s.data
             val p = session.playthrough
             val last = session.turns.lastOrNull()
-            val list = rememberLazyListState()
-            val waiting = vm.pending != null || vm.regenerating || session.busy
-            Scaffold(
-                snackbarHost = { SnackbarHost(snackbar) },
-                topBar = {
-                    Row(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding().fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                        Column(Modifier.weight(1f)) {
-                            Text(p.storyTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                if (connection == LiveStatus.Reconnecting) "Reconnecting…" else if (p.completed) "The end" else "Chapter ${p.stage} of ${p.chapters} · ${p.chapterTitle}",
-                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        CreditPill(session.credits, onCredits)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                },
-                bottomBar = {
-                    Column(Modifier.foliSeat().background(MaterialTheme.colorScheme.surface).navigationBarsPadding().imePadding()) {
-                        if (p.completed) {
-                            Ended(onBack = onBack, onExplore = onExplore)
-                        } else {
-                            Composer(
-                                suggestions = last?.suggestions.orEmpty(),
-                                busy = waiting,
-                                draft = draft,
-                                onDraft = { draft = it.take(500) },
-                                onSend = { text -> vm.send(text); if (text == draft) draft = "" },
-                                canRegenerate = last?.userText != null,
-                                onRegenerate = vm::regenerate,
-                            )
-                        }
-                    }
-                },
-            ) { pad ->
-                // Keep the newest words in view: when something is added, and when the reply tray grows or shrinks.
-                val end = 10_000
-                LaunchedEffect(last?.id, last?.createdAt, vm.pending, vm.regenerating, vm.aside) { if (list.layoutInfo.totalItemsCount > 0) list.animateScrollToItem(list.layoutInfo.totalItemsCount - 1, end) }
-                LaunchedEffect(pad.calculateBottomPadding(), vm.partial) {
-                    if (!list.isScrollInProgress && list.nearEnd()) list.scrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), end)
-                }
-                LazyColumn(
-                    state = list,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 64.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(session.turns, key = { it.id }) { t ->
-                        val isLast = t.id == last?.id
-                        TurnView(
-                            turn = t,
-                            image = vm.api.imageUrl(p.characterImage),
-                            rewriting = isLast && vm.regenerating,
-                            onLongPress = { reporting = t },
+            val waiting = vm.busy || session.busy
+            val rows = remember(session.turns, vm.pending, vm.regenerating, session.busy, vm.aside) { storyRows(session.turns, vm.pending, vm.regenerating, session.busy, vm.aside) }
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                Row(Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                    Column(Modifier.weight(1f)) {
+                        Text(p.storyTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            if (connection == LiveStatus.Reconnecting) "Reconnecting…" else if (p.completed) "The end" else "Chapter ${p.stage} of ${p.chapters} · ${p.chapterTitle}",
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    vm.aside?.let { a -> item(key = "buddy") { AsideCard(a, onOpen = onBuddy, Modifier.animateItem()) } }
-                    vm.pending?.let { text ->
-                        item(key = "pending") { UserBubble(text) }
+                    CreditPill(session.credits, onCredits)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    ChatColumn(
+                        rows, key = { it.index }, follow = vm.pending != null, modifier = Modifier.fillMaxSize(), spacing = 16.dp,
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 64.dp),
+                    ) { row ->
+                        Exchange(row, p.characterName, vm.api.imageUrl(p.characterImage), partial = { vm.partial }, onReport = { reporting = it }, onBuddy = onBuddy)
                     }
-                    if (waiting) item(key = "writing") { Writing(vm.partial, p.characterName, vm.api.imageUrl(p.characterImage)) }
+                    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                }
+                Column(Modifier.foliSeat()) {
+                    if (p.completed) {
+                        Ended(onBack = onBack, onExplore = onExplore)
+                    } else {
+                        Composer(
+                            suggestions = last?.suggestions.orEmpty(),
+                            busy = waiting,
+                            draft = draft,
+                            onDraft = { draft = it.take(500) },
+                            onSend = { text -> if (vm.send(text) && text == draft) draft = "" },
+                            canRegenerate = last?.userText != null,
+                            onRegenerate = vm::regenerate,
+                        )
+                    }
                 }
             }
         }
-    }
+    } }
 
     outOfCredits?.let { e ->
         ModalBottomSheet(onDismissRequest = { outOfCredits = null }) {
@@ -371,36 +358,54 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
     reporting?.let { t -> ReportDialog(onDismiss = { reporting = null }, onSend = { reason, note -> vm.report(t, reason, note); reporting = null }) }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * What you said and what came back: first the scene, then what the character says. The same pieces are used while
+ * the answer is being written and when it's done, so finishing changes nothing on screen.
+ * [partial] is a function so that each new word redraws only this one row.
+ */
 @Composable
-private fun TurnView(turn: Turn, image: String?, rewriting: Boolean, onLongPress: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        turn.userText?.let { UserBubble(it) }
-        if (rewriting) return@Column // the new answer is appearing right below
-        Text(
-            turn.scene,
-            style = SceneStyle,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        )
+private fun Exchange(row: StoryRow, name: String, image: String?, partial: () -> LivePartial?, onReport: (Turn) -> Unit, onBuddy: () -> Unit) {
+    val turn = row.turn
+    val scene = turn?.scene ?: partial()?.scene.orEmpty()
+    val dialogue = turn?.dialogue ?: partial()?.dialogue.orEmpty()
+    Column {
+        row.userText?.let { UserBubble(it); Spacer(Modifier.height(12.dp)) }
+        if (scene.isNotEmpty()) {
+            val new = remember { row.writing }
+            Text(
+                scene, style = SceneStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).appear(new),
+            )
+            Spacer(Modifier.height(12.dp))
+        }
         Row(verticalAlignment = Alignment.Top) {
             Art(image, null, Modifier.size(40.dp).clip(CircleShape))
             Column(Modifier.padding(start = 10.dp).widthIn(max = 520.dp)) {
-                Text(turn.speaker, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(turn?.speaker ?: name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(4.dp))
                 Surface(
                     shape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp))
-                        .combinedClickable(onClick = {}, onLongClick = onLongPress, onLongClickLabel = "Report this reply"),
+                    modifier = Modifier.reportable(turn, onReport),
                 ) {
-                    Text("\u201C${turn.dialogue}\u201D", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        if (dialogue.isEmpty()) TypingDots("$name is replying")
+                        else { val new = remember { row.writing }; Text("\u201C$dialogue\u201D", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.appear(new)) }
+                    }
                 }
             }
         }
+        row.aside?.let { Spacer(Modifier.height(16.dp)); AsideCard(it, onOpen = onBuddy, Modifier.appear(true)) }
     }
+}
+
+/** Hold a finished reply to report it. A plain tap does nothing, so it doesn't pretend to be a button. */
+@Composable
+private fun Modifier.reportable(turn: Turn?, onReport: (Turn) -> Unit): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val now by rememberUpdatedState(turn)
+    return pointerInput(Unit) { detectTapGestures(onLongPress = { now?.let { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onReport(it) } }) }
+        .semantics { turn?.let { customActions = listOf(CustomAccessibilityAction("Report this reply") { onReport(it); true }) } }
 }
 
 @Composable
@@ -417,31 +422,7 @@ private fun UserBubble(text: String) {
     }
 }
 
-private fun LazyListState.nearEnd(): Boolean = (layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= layoutInfo.totalItemsCount - 2
-
-/** The answer appearing word by word: first the scene, then what the character says. */
-@Composable
-private fun Writing(partial: LivePartial?, name: String, image: String?) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!partial?.scene.isNullOrEmpty()) {
-            Text(partial!!.scene, style = SceneStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-        }
-        Row(verticalAlignment = Alignment.Top) {
-            Art(image, null, Modifier.size(40.dp).clip(CircleShape))
-            Column(Modifier.padding(start = 10.dp).widthIn(max = 520.dp)) {
-                Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(4.dp))
-                Surface(shape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        if (partial?.dialogue.isNullOrEmpty()) TypingDots("$name is replying")
-                        else Text("\u201C${partial!!.dialogue}", style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        }
-    }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Composer(
     suggestions: List<String>,
@@ -458,9 +439,15 @@ private fun Composer(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, c.outlineVariant),
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AnimatedVisibility(visible = !busy && suggestions.isNotEmpty(), enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The tray reaches down behind the keyboard and the system bar, so it has no lower edge floating above them.
+        Column(Modifier.navigationBarsPadding().imePadding().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
+            // It opens and folds instead of popping, and steps aside while you type so there's room for the story.
+            AnimatedVisibility(
+                visible = !busy && suggestions.isNotEmpty() && !WindowInsets.isImeVisible,
+                enter = expandVertically(tween(280, easing = FastOutSlowInEasing)) + fadeIn(tween(200, delayMillis = 80)),
+                exit = shrinkVertically(tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(120)),
+            ) {
+                Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("SAY SOMETHING", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
                     suggestions.forEach { s ->
                         Surface(
@@ -486,7 +473,6 @@ private fun Composer(
                 OutlinedTextField(
                     value = draft,
                     onValueChange = onDraft,
-                    enabled = !busy,
                     placeholder = { Text("Write your own reply…") },
                     maxLines = 4,
                     shape = RoundedCornerShape(24.dp),
@@ -503,14 +489,14 @@ private fun Composer(
                     onClick = { onSend(draft) }, enabled = canSend, modifier = Modifier.size(48.dp),
                 ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send (1 credit)") }
             }
-            Text("Each reply uses 1 credit", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text("Each reply uses 1 credit", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
         }
     }
 }
 
 @Composable
 private fun Ended(onBack: () -> Unit, onExplore: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).navigationBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("The end", style = MaterialTheme.typography.headlineSmall)
         Text("You finished this story. It's saved in My Stories.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(16.dp))

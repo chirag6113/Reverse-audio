@@ -1,26 +1,24 @@
 package com.kindred.app.ui.buddy
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,11 +43,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -63,16 +61,19 @@ import com.kindred.app.data.Buddy
 import com.kindred.app.data.BuddyMessage
 import com.kindred.app.data.BuddyRepository
 import com.kindred.app.data.LiveStatus
+import com.kindred.app.ui.components.ChatColumn
 import com.kindred.app.ui.components.ErrorState
 import com.kindred.app.ui.components.Load
+import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.TypingDots
+import com.kindred.app.ui.components.appear
 import com.kindred.app.ui.components.load
 import com.kindred.app.ui.foli.rememberMotionAllowed
 import com.kindred.app.ui.foli.rememberPhoneTilt
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class BuddyChatViewModel @Inject constructor(private val repo: BuddyRepository, val sounds: BuddySounds) : ViewModel() {
@@ -127,6 +128,20 @@ class BuddyChatViewModel @Inject constructor(private val repo: BuddyRepository, 
     }
 }
 
+/** One line of the talk. [text] is null while the buddy is still thinking of it. The numbers are known before the server answers, so a line keeps its place. */
+internal data class TalkRow(val key: Long, val mine: Boolean, val text: String?, val problem: Boolean = false)
+
+internal fun talkRows(hello: String?, messages: List<BuddyMessage>, pending: String?, problem: String?): List<TalkRow> = buildList {
+    hello?.let { add(TalkRow(HELLO, false, it)) }
+    messages.forEach { add(TalkRow(it.id, it.mine, it.text)) }
+    val last = messages.lastOrNull()?.id ?: 0L
+    if (pending != null) { add(TalkRow(last + 1, true, pending)); add(TalkRow(last + 2, false, null)) }
+    problem?.let { add(TalkRow(PROBLEM, false, it, problem = true)) }
+}
+
+private const val HELLO = -1L
+private const val PROBLEM = -2L
+
 private val OPENERS = listOf("What are you thinking about?", "Tell me something funny", "What do you remember about me?", "I had a long day")
 
 @Composable
@@ -135,16 +150,17 @@ fun BuddyChatScreen(onBack: () -> Unit, vm: BuddyChatViewModel = hiltViewModel()
     LifecycleStartEffect(Unit) { vm.connect(); onStopOrDispose { vm.disconnect() } }
     val state by vm.state.collectAsState()
     val buddy = state.buddy?.takeIf { it.hatched }
-    when (val s = vm.messages) {
+    Loaded(vm.messages) { s -> when (s) {
         Load.Loading -> LoadingState()
         is Load.Failed -> Column { BackBar(buddy?.name ?: "Your buddy", onBack); ErrorState(s.message, s.offline, onRetry = vm::load) }
         is Load.Ready -> if (buddy == null) LaunchedEffect(Unit) { onBack() } else Chat(buddy, s.data, vm, onBack)
-    }
+    } }
     vm.crisis?.let { msg ->
         AlertDialog(onDismissRequest = { vm.crisis = null }, title = { Text("You're not alone") }, text = { Text(msg) }, confirmButton = { TextButton(onClick = { vm.crisis = null }) { Text("OK") } })
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Chat(buddy: Buddy, messages: List<BuddyMessage>, vm: BuddyChatViewModel, onBack: () -> Unit) {
     val colors = remember(buddy.egg.id) { buddy.egg.colors.palette() }
@@ -153,14 +169,13 @@ private fun Chat(buddy: Buddy, messages: List<BuddyMessage>, vm: BuddyChatViewMo
     val sparks = remember { Sparks() }
     val motion = rememberMotionAllowed()
     val tilt = rememberPhoneTilt(motion)
-    val list = rememberLazyListState()
     val c = MaterialTheme.colorScheme
     var draft by rememberSaveable { mutableStateOf("") }
     fun send() { if (draft.isNotBlank() && vm.pending == null) { vm.send(draft); draft = "" } }
 
     LaunchedEffect(vm.asleep) { puppet.asleep = vm.asleep }
     LaunchedEffect(vm.pending) { if (vm.pending != null) puppet.wiggle(0.4f) } // it perks up when you talk
-    LaunchedEffect(vm.partial?.length) { vm.partial?.let { puppet.speak(it.takeLast(18)) } }
+    LaunchedEffect(Unit) { snapshotFlow { vm.partial }.collect { if (!it.isNullOrEmpty()) puppet.speak(it.takeLast(18)) } }
     LaunchedEffect(vm.mood) {
         val (mood, _) = vm.mood ?: return@LaunchedEffect
         when (mood) {
@@ -173,10 +188,8 @@ private fun Chat(buddy: Buddy, messages: List<BuddyMessage>, vm: BuddyChatViewMo
     }
     // The very first time, it starts: with what it was just saying at home.
     val hello = remember { if (messages.isEmpty()) buddy.statusLine.ifBlank { "Hi!" } else null }
-    val rows = (if (hello != null) 1 else 0) + messages.size + (if (vm.pending != null) 2 else 0) + (if (vm.problem != null) 1 else 0)
-    LaunchedEffect(rows, vm.partial?.length) { if (rows > 0) list.animateScrollToItem(rows - 1, 10_000) }
-
-    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val rows = remember(messages, vm.pending, vm.problem, vm.failed) { talkRows(hello, messages, vm.pending, vm.problem) }
+    val typing = WindowInsets.isImeVisible
     Box(Modifier.fillMaxSize()) {
         BuddyBackdrop(colors, horizon = if (typing) 0.2f else 0.33f)
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
@@ -186,21 +199,11 @@ private fun Chat(buddy: Buddy, messages: List<BuddyMessage>, vm: BuddyChatViewMo
                 BuddySprite(buddy.egg.id, buddy.stage.number, size, puppet = puppet, tilt = tilt, glow = colors.glow)
                 BuddyParticles(colors, sparks, Modifier.size(size * 1.8f, size), drifting = 3)
             }
-            LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                hello?.let { item(key = "hello") { Bubble(it, false, colors) } }
-                items(messages, key = { it.id }) { m -> Bubble(m.text, m.mine, colors) }
-                vm.pending?.let { text ->
-                    item(key = "mine") { Bubble(text, true, colors) }
-                    item(key = "theirs") { Bubble(vm.partial.orEmpty(), false, colors, writing = "${buddy.name} is thinking") }
-                }
-                vm.problem?.let { p ->
-                    item(key = "problem") {
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(p, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
-                            vm.failed?.let { again -> TextButton(onClick = { vm.send(again) }) { Text("Try again") } }
-                        }
-                    }
-                }
+            ChatColumn(rows, key = { it.key }, follow = vm.pending != null, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) { row ->
+                if (row.problem) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(row.text.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
+                    vm.failed?.let { again -> TextButton(onClick = { vm.send(again) }) { Text("Try again") } }
+                } else Bubble(row.text ?: vm.partial.orEmpty(), row.mine, colors, waiting = "${buddy.name} is thinking")
             }
             if (messages.isEmpty() && vm.pending == null) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(OPENERS) { o -> SuggestionChip(onClick = { vm.send(o) }, label = { Text(o) }) }
@@ -227,15 +230,15 @@ private fun Presence(asleep: Boolean, connection: LiveStatus) {
 }
 
 @Composable
-private fun Bubble(text: String, mine: Boolean, colors: BuddyColors, writing: String? = null) {
+private fun Bubble(text: String, mine: Boolean, colors: BuddyColors, waiting: String) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Surface(
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = if (mine) 6.dp else 20.dp, bottomStart = if (mine) 20.dp else 6.dp),
             color = if (mine) colors.main else c.surfaceContainerHigh, contentColor = if (mine) Color(0xFF241019) else c.onSurface, modifier = Modifier.widthIn(max = 300.dp),
         ) {
-            Box(Modifier.animateContentSize().padding(horizontal = 16.dp, vertical = 11.dp)) {
-                if (text.isEmpty() && writing != null) TypingDots(writing) else Text(text, style = MaterialTheme.typography.bodyLarge)
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
+                if (text.isEmpty()) TypingDots(waiting) else Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.appear(!mine))
             }
         }
     }

@@ -61,6 +61,9 @@ class FoliViewModel @Inject constructor(
         private set
 
     val messages = mutableStateListOf<FoliMessage>()
+    /** The answer being written, apart from [messages] so that each new word touches only its own bubble. */
+    var partial by mutableStateOf("")
+        private set
     var talking by mutableStateOf(false)
         private set
     var crisis by mutableStateOf<String?>(null)
@@ -252,11 +255,12 @@ class FoliViewModel @Inject constructor(
         stayAwake()
         show(FoliLook.Curious)
         val id = nextId++
+        partial = ""
         messages += FoliMessage(id, mine = false, "", writing = true)
         fun update(m: FoliMessage) { val i = messages.indexOfFirst { it.id == id }; if (i >= 0) messages[i] = m }
         viewModelScope.launch {
             try {
-                val r = get { partial -> update(FoliMessage(id, false, partial.orEmpty(), writing = true)) }
+                val r = get { partial = it.orEmpty() }
                 update(FoliMessage(id, false, r.reply, r.action))
                 show(FoliLook.of(r.mood), 3_000)
                 if (r.mood == "love") sparkle(Sparkle.Hearts) else if (r.mood == "excited") sparkle(Sparkle.Stars)

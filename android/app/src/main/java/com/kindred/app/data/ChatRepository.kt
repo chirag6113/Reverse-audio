@@ -26,8 +26,7 @@ class ChatRepository @Inject constructor(private val api: KindredApi, private va
         } catch (e: NotConnected) {
             if (text != null) api.reply(id, text) else api.regenerate(id)
         } catch (e: ConnectionLost) {
-            onPartial(null)
-            findAnswer(session, text)
+            findAnswer(session, text) // what was already written stays on screen meanwhile
         }
     }
 
@@ -65,7 +64,6 @@ class ChatRepository @Inject constructor(private val api: KindredApi, private va
     } catch (e: NotConnected) {
         api.askFoli(message, screen, history)
     } catch (e: ConnectionLost) {
-        onPartial(null)
         throw ApiException(0, "offline", "I lost you for a moment. Can you say that again?")
     }
 
