@@ -1,0 +1,178 @@
+package com.kindred.app.ui.buddy
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.kindred.app.data.BuddyMilestone
+import com.kindred.app.data.isoMillis
+import kotlinx.coroutines.delay
+
+/** The creature's own evening light: its colour behind it, melting into the app's plum, and a soft floor to stand on. */
+@Composable
+fun BuddyBackdrop(colors: BuddyColors, modifier: Modifier = Modifier, light: () -> Float = { 0.5f }, horizon: Float = 0.52f) {
+    val base = MaterialTheme.colorScheme.background
+    val dark = base.red + base.green + base.blue < 1.5f
+    val deep by animateColorAsState(if (dark) lerp(colors.deep, base, 0.35f) else lerp(colors.main, base, 0.62f), tween(600), label = "deep")
+    val main by animateColorAsState(colors.main, tween(600), label = "main")
+    Canvas(modifier.fillMaxSize()) {
+        val l = light()
+        val c = Offset(size.width / 2f, size.height * horizon * 0.72f)
+        drawRect(Brush.verticalGradient(0f to lerp(deep, base, 0.45f), horizon * 0.75f to deep, (horizon + 0.22f).coerceAtMost(1f) to base))
+        drawRect(Brush.radialGradient(listOf(main.copy(alpha = 0.20f + 0.20f * l), main.copy(alpha = 0.07f + 0.05f * l), Color.Transparent), c, size.width * (0.72f + 0.12f * l)))
+        val floor = Size(size.width * 1.05f, size.width * 0.26f)
+        drawOval(Brush.radialGradient(listOf(main.copy(alpha = 0.20f), Color.Transparent), Offset(size.width / 2f, size.height * horizon), floor.width / 2f), Offset((size.width - floor.width) / 2f, size.height * horizon - floor.height / 2f), floor)
+    }
+}
+
+/** Something it says, in a bubble with a tail pointing down at it. */
+@Composable
+fun SpeechBubble(text: String, modifier: Modifier = Modifier, tail: Boolean = true) {
+    val color = MaterialTheme.colorScheme.surfaceContainerHigh
+    AnimatedVisibility(text.isNotBlank(), modifier, enter = scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow), initialScale = 0.7f) + fadeIn(), exit = scaleOut(targetScale = 0.9f) + fadeOut()) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+            Surface(shape = RoundedCornerShape(22.dp), color = color, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 2.dp) {
+                Text(text, Modifier.padding(horizontal = 18.dp, vertical = 11.dp).widthIn(max = 300.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+            }
+            if (tail) Canvas(Modifier.size(18.dp, 9.dp)) { drawPath(Path().apply { lineTo(size.width, 0f); lineTo(size.width / 2f, size.height); close() }, color) }
+        }
+    }
+}
+
+@Composable
+fun BuddyBar(value: Float, color: Color, label: String, modifier: Modifier = Modifier, height: Dp = 8.dp) {
+    val shown by animateFloatAsState(value.coerceIn(0f, 1f), spring(stiffness = Spring.StiffnessLow), label = "bar")
+    Box(
+        modifier.fillMaxWidth().height(height).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f) },
+    ) { Box(Modifier.fillMaxHeight().fillMaxWidth(shown.coerceAtLeast(0.001f)).clip(CircleShape).background(Brush.horizontalGradient(listOf(lerp(color, Color.Black, 0.12f), lerp(color, Color.White, 0.25f))))) }
+}
+
+@Composable
+fun BackBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}) {
+    Row(modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+        Text(title, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        actions()
+    }
+}
+
+/** The main button of a buddy screen, in the creature's own colour. */
+@Composable
+fun BuddyButton(text: String, colors: BuddyColors, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false) {
+    Button(
+        onClick = onClick, enabled = enabled && !busy, modifier = modifier.heightIn(min = 54.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = colors.main, contentColor = Color(0xFF241019), disabledContainerColor = colors.main.copy(alpha = 0.35f), disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)),
+    ) {
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSurface) else Text(text, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** Text that appears letter by letter. With animations off it's simply there. */
+@Composable
+fun typed(text: String, motion: Boolean, perLetter: Long = 42): String {
+    var shown by remember(text) { mutableIntStateOf(if (motion) 0 else text.length) }
+    LaunchedEffect(text) { while (shown < text.length) { delay(if (text[shown] in ".…,!?") perLetter * 5 else perLetter); shown++ } }
+    return text.take(shown)
+}
+
+/** "about 2 h 10 min", "about 5 minutes", "any moment now". */
+fun timeUntil(iso: String?, now: Long = System.currentTimeMillis()): String {
+    val minutes = ((isoMillis(iso) ?: return "a while") - now + 59_999) / 60_000
+    return when {
+        minutes <= 1 -> "any moment now"
+        minutes < 60 -> "about $minutes minutes"
+        minutes % 60 == 0L -> "about ${minutes / 60} h"
+        else -> "about ${minutes / 60} h ${minutes % 60} min"
+    }
+}
+
+/** A milestone, celebrated once. Sits over the screen until it's tapped away. */
+@Composable
+fun MilestoneCard(m: BuddyMilestone?, colors: BuddyColors, onDone: (BuddyMilestone) -> Unit) {
+    val sparks = remember { Sparks() }
+    val sounds = LocalBuddySounds.current
+    LaunchedEffect(m) { if (m != null) { sounds?.play(Sound.Twinkle); delay(150); sparks.burst(Offset(0.5f, 0.42f), 26, 1.3f) } }
+    AnimatedVisibility(m != null, enter = fadeIn(), exit = fadeOut()) {
+        val shown = remember { m } ?: return@AnimatedVisibility
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close") { onDone(shown) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                Modifier.padding(28.dp).widthIn(max = 380.dp), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, colors.main.copy(alpha = 0.6f)),
+            ) {
+                Column(Modifier.padding(24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Canvas(Modifier.size(44.dp)) { SparkShape(colors.spark).draw(this, 0.5f, 0.5f, 0.32f, 0f, colors.main, 1f) }
+                    Text(shown.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                    Text(shown.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(4.dp))
+                    BuddyButton("Lovely", colors, { onDone(shown) })
+                }
+            }
+            BuddyParticles(colors, sparks, Modifier.fillMaxSize(), drifting = 0)
+        }
+    }
+}

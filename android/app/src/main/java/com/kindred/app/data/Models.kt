@@ -120,7 +120,13 @@ data class PlaySession(
 )
 
 @Serializable
-data class TurnResult(val turn: Turn, val playthrough: Playthrough, val credits: Credits)
+data class TurnResult(
+    val turn: Turn,
+    val playthrough: Playthrough,
+    val credits: Credits,
+    /** What the player's egg or buddy made of it, now and then. */
+    val buddy: BuddyAside? = null,
+)
 
 @Serializable
 data class CreditsInfo(

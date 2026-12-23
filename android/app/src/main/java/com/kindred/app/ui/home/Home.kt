@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -39,9 +40,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kindred.app.data.BuddyRepository
 import com.kindred.app.data.Home
 import com.kindred.app.data.KindredApi
 import com.kindred.app.data.Story
+import com.kindred.app.ui.buddy.BuddyCard
 import com.kindred.app.ui.components.Art
 import com.kindred.app.ui.components.CreditPill
 import com.kindred.app.ui.components.ErrorState
@@ -60,13 +63,16 @@ import java.util.Calendar
 import javax.inject.Inject
 
 @HiltViewModel
-class HomeViewModel @Inject constructor(val api: KindredApi, private val foli: FoliGuide) : ViewModel() {
+class HomeViewModel @Inject constructor(val api: KindredApi, private val foli: FoliGuide, private val buddies: BuddyRepository) : ViewModel() {
     var state by mutableStateOf<Load<Home>>(Load.Loading)
         private set
     var refreshing by mutableStateOf(false)
         private set
 
+    val buddy = buddies.state
+
     fun load(pull: Boolean = false) {
+        viewModelScope.launch { buddies.refresh() }
         if (pull) refreshing = true else if (state !is Load.Ready) state = Load.Loading
         viewModelScope.launch {
             val r = load { api.home() }
@@ -87,6 +93,7 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    onBuddy: () -> Unit,
     onOpenStory: (String) -> Unit,
     onContinue: (String) -> Unit,
     onCredits: () -> Unit,
@@ -117,6 +124,10 @@ fun HomeScreen(
                     }
                 }
                 home.forYou.firstOrNull()?.let { hero -> item { Hero(hero, img(hero.cover), onClick = { onOpenStory(hero.id) }) } }
+                item(key = "buddy") {
+                    val b by vm.buddy.collectAsState()
+                    if (b.loaded) BuddyCard(b, onBuddy, Modifier.padding(horizontal = 20.dp))
+                }
                 if (home.continueStories.isNotEmpty()) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

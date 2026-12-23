@@ -3,14 +3,9 @@ package com.kindred.app.ui.foli
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.BitmapShader
-import android.graphics.RenderEffect
-import android.graphics.RuntimeShader
-import android.graphics.Shader
 import android.os.Build
 import android.provider.Settings
 import androidx.annotation.DrawableRes
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -42,6 +37,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kindred.app.R
+import com.kindred.app.ui.components.DepthShader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
@@ -193,7 +189,7 @@ fun FoliSprite(
             m.step(dt, shown, nowEnergy(), nowTurn(), nowPush())
         }
     }
-    val shader = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) FoliShader() else null }
+    val shader = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) DepthShader() else null }
 
     Box(modifier.size(size)) {
         if (glow) Canvas(Modifier.size(size)) {
@@ -260,61 +256,6 @@ private fun DrawScope.antenna(image: ImageBitmap?, root: Offset, degrees: Float,
 private fun DrawScope.layer(image: ImageBitmap?, alpha: Float) {
     if (image == null || alpha <= 0f) return
     drawImage(image, dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, filterQuality = FilterQuality.Medium)
-}
-
-/**
- * Turns the flat drawing into something with volume. The depth map says how close each point is to you:
- * close parts (nose, paws, tummy) slide further than the wings when Foli turns, and a light moves over the shape.
- */
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private class FoliShader {
-    private val shader = RuntimeShader(SOURCE)
-    private var bound: Bitmap? = null
-
-    fun effect(depth: Bitmap, width: Float, height: Float, x: Float, y: Float): RenderEffect {
-        if (bound !== depth) {
-            shader.setInputShader("depth", BitmapShader(depth, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR })
-            shader.setFloatUniform("depthSize", depth.width.toFloat())
-            bound = depth
-        }
-        shader.setFloatUniform("size", width, height)
-        shader.setFloatUniform("turn", x, y)
-        return RenderEffect.createRuntimeShaderEffect(shader, "content")
-    }
-
-    private companion object {
-        const val SOURCE = """
-            uniform shader content;
-            uniform shader depth;
-            uniform float depthSize;
-            uniform float2 size;
-            uniform float2 turn;
-
-            float at(float2 uv) { return depth.eval(uv * depthSize).r; }
-
-            half4 main(float2 p) {
-                float2 uv = p / size;
-                float d = at(uv);
-                float2 shift = turn * (d - 0.22) * size.x * 0.052;
-                float2 q = uv - shift / size;
-                half4 c = content.eval(q * size);
-                if (c.a < 0.004) return c;
-
-                float e = 0.014;
-                float2 slope = float2(at(q + float2(e, 0)) - at(q - float2(e, 0)), at(q + float2(0, e)) - at(q - float2(0, e)));
-                float3 n = normalize(float3(-slope * 2.6, 1.0));
-                float3 light = normalize(float3(-0.42 + turn.x * 0.85, -0.62 + turn.y * 0.6, 0.80));
-                float lit = dot(n, light);
-                float shade = 1.0 + (lit - 0.72) * 0.34;
-                float shine = pow(max(dot(reflect(-light, n), float3(0.0, 0.0, 1.0)), 0.0), 26.0) * 0.16 * smoothstep(0.35, 0.7, d);
-                float rim = smoothstep(0.10, 0.55, n.x) * 0.16;
-
-                float3 rgb = float3(c.rgb) * shade;
-                rgb += (shine * float3(1.0, 0.93, 0.86) + rim * float3(1.0, 0.55, 0.62)) * c.a;
-                return half4(half3(clamp(rgb, 0.0, float(c.a))), c.a);
-            }
-        """
-    }
 }
 
 /** A still-friendly size for lists, empty states and dialogs. */

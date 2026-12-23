@@ -14,6 +14,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
@@ -26,14 +27,18 @@ class ApiException(val code: Int, val error: String, message: String, val credit
     val offline get() = code == 0
 }
 
-/** Adds this install's token to every request. */
+private val ZONE = Regex("[A-Za-z0-9_+\\-/]{1,64}")
+
+/** Adds this install's token, and where in the world it is, to every request. */
 class AuthInterceptor @Inject constructor(private val session: SessionStore) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         // OkHttp calls interceptors on its own worker threads, never the main thread.
         val token = runBlocking { session.token() }
-        val req = if (token.isNullOrBlank()) chain.request()
-        else chain.request().newBuilder().header("Authorization", "Bearer $token").build()
-        return chain.proceed(req)
+        val req = chain.request().newBuilder()
+        if (!token.isNullOrBlank()) req.header("Authorization", "Bearer $token")
+        // Lets the server start a new day at the player's own midnight.
+        TimeZone.getDefault().id.takeIf { ZONE.matches(it) }?.let { req.header("X-Time-Zone", it) }
+        return chain.proceed(req.build())
     }
 }
 
@@ -126,12 +131,12 @@ class KindredApi @Inject constructor(
     suspend fun quickFoli(kind: String): FoliReply =
         send("POST", "/v1/companion/chat", json.encodeToString(QuickBody.serializer(), QuickBody(kind)), FoliReply.serializer())
 
-    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+    internal fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
-    private suspend fun <T> send(method: String, path: String, body: String?, serializer: KSerializer<T>): T =
+    internal suspend fun <T> send(method: String, path: String, body: String?, serializer: KSerializer<T>): T =
         json.decodeFromString(serializer, sendRaw(method, path, body))
 
-    private suspend fun sendRaw(method: String, path: String, body: String?): String = withContext(Dispatchers.IO) {
+    internal suspend fun sendRaw(method: String, path: String, body: String?): String = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("$baseUrl$path")
             .method(method, body?.toRequestBody(jsonType) ?: if (method == "POST" || method == "PUT") "{}".toRequestBody(jsonType) else null)

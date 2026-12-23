@@ -92,6 +92,9 @@ import com.kindred.app.data.PlaySession
 import com.kindred.app.data.Turn
 import com.kindred.app.data.TurnResult
 import com.kindred.app.ui.components.Art
+import com.kindred.app.data.BuddyAside
+import com.kindred.app.data.BuddyRepository
+import com.kindred.app.ui.buddy.AsideCard
 import com.kindred.app.ui.components.CreditPill
 import com.kindred.app.ui.components.ErrorState
 import com.kindred.app.ui.components.Load
@@ -123,6 +126,7 @@ class PlayViewModel @Inject constructor(
     val api: KindredApi,
     private val chat: ChatRepository,
     private val foli: FoliGuide,
+    private val buddies: BuddyRepository,
     saved: SavedStateHandle,
 ) : ViewModel() {
     private val id: String = checkNotNull(saved["playthroughId"])
@@ -155,6 +159,10 @@ class PlayViewModel @Inject constructor(
         }
     }
 
+    /** What the egg or buddy said about the last reply. It comments beside the story, never inside it. */
+    var aside by mutableStateOf<BuddyAside?>(null)
+        private set
+
     val busy get() = pending != null || regenerating
 
     fun send(text: String) {
@@ -174,10 +182,12 @@ class PlayViewModel @Inject constructor(
 
     private fun answer(session: PlaySession, text: String?, turns: (TurnResult) -> List<Turn>) {
         foli.tell(FoliEvent.Writing)
+        aside = null
         viewModelScope.launch {
             try {
                 val r = chat.turn(session, text) { partial = it }
                 state = Load.Ready(session.copy(playthrough = r.playthrough, turns = turns(r), credits = r.credits, busy = false))
+                r.buddy?.let { buddies.noticed(it); aside = it.takeIf { a -> a.line.isNotBlank() || a.ready } }
                 foli.tell(
                     when {
                         r.playthrough.completed -> FoliEvent.StoryFinished(r.playthrough.storyTitle)
@@ -225,7 +235,7 @@ private val REPORT_REASONS = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit, vm: PlayViewModel = hiltViewModel()) {
+fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit, onBuddy: () -> Unit, vm: PlayViewModel = hiltViewModel()) {
     LaunchedEffect(Unit) { vm.load() }
     // The live connection is open only while this screen is.
     LifecycleStartEffect(Unit) { vm.connect(); onStopOrDispose { vm.disconnect() } }
@@ -303,7 +313,7 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
             ) { pad ->
                 // Keep the newest words in view: when something is added, and when the reply tray grows or shrinks.
                 val end = 10_000
-                LaunchedEffect(last?.id, last?.createdAt, vm.pending, vm.regenerating) { if (list.layoutInfo.totalItemsCount > 0) list.animateScrollToItem(list.layoutInfo.totalItemsCount - 1, end) }
+                LaunchedEffect(last?.id, last?.createdAt, vm.pending, vm.regenerating, vm.aside) { if (list.layoutInfo.totalItemsCount > 0) list.animateScrollToItem(list.layoutInfo.totalItemsCount - 1, end) }
                 LaunchedEffect(pad.calculateBottomPadding(), vm.partial) {
                     if (!list.isScrollInProgress && list.nearEnd()) list.scrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), end)
                 }
@@ -322,6 +332,7 @@ fun PlayScreen(onBack: () -> Unit, onCredits: () -> Unit, onExplore: () -> Unit,
                             onLongPress = { reporting = t },
                         )
                     }
+                    vm.aside?.let { a -> item(key = "buddy") { AsideCard(a, onOpen = onBuddy, Modifier.animateItem()) } }
                     vm.pending?.let { text ->
                         item(key = "pending") { UserBubble(text) }
                     }

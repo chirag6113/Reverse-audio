@@ -64,6 +64,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kindred.app.BuildConfig
 import com.kindred.app.data.ApiException
+import com.kindred.app.data.BuddyRepository
 import com.kindred.app.data.CreditsInfo
 import com.kindred.app.data.FoliStore
 import com.kindred.app.data.KindredApi
@@ -97,6 +98,7 @@ class ProfileViewModel @Inject constructor(
     private val session: SessionStore,
     private val foliStore: FoliStore,
     private val foli: FoliGuide,
+    private val buddies: BuddyRepository,
 ) : ViewModel() {
     val foliShown = foliStore.shown.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     fun showFoli(on: Boolean) { viewModelScope.launch { foliStore.setShown(on) } }
@@ -133,6 +135,7 @@ class ProfileViewModel @Inject constructor(
             try {
                 api.deleteAccount()
                 foliStore.clear()
+                buddies.clear()
                 session.clear()
                 onDone()
             } catch (e: ApiException) {
@@ -192,7 +195,7 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, onTour: () -> 
                 val foliShown by vm.foliShown.collectAsState()
                 FoliCard(foliShown, onShow = vm::showFoli, onTour = onTour)
                 HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                SettingRow(Icons.Outlined.DeleteForever, "Delete account", "Removes your profile and all your stories", danger = true) { confirmDelete = true }
+                SettingRow(Icons.Outlined.DeleteForever, "Delete account", "Removes your profile, stories and buddy", danger = true) { confirmDelete = true }
                 vm.message?.let {
                     Spacer(Modifier.height(12.dp))
                     Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -232,6 +235,7 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, onTour: () -> 
                                 "Your date of birth is used only to choose age-appropriate stories and is never shown to anyone.\n\n" +
                                 "To write each reply, your story is sent to our AI model. If our own model is unavailable it may be sent to OpenAI as a backup.\n\n" +
                                 "What you say to Foli is answered by the same AI. We count your messages for the daily limit but don't store them.\n\n" +
+                                "Your buddy is different: it can only remember you because we keep your talks with it and its journal on our server. You can remove what it learned about you from the journal.\n\n" +
                                 "This test build has no ads and no tracking SDKs. You can delete your account and everything in it from Settings at any time.",
                         )
                     },
@@ -243,7 +247,7 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, onTour: () -> 
                 AlertDialog(
                     onDismissRequest = { confirmDelete = false },
                     title = { Text("Delete your account?") },
-                    text = { Text("This permanently deletes your profile, your stories in progress, your favourites and your credits. This can't be undone.") },
+                    text = { Text("This permanently deletes your profile, your stories in progress, your favourites, your buddy with all its memories, and your credits. This can't be undone.") },
                     confirmButton = {
                         TextButton(onClick = { confirmDelete = false; vm.deleteAccount(onSignedOut) }, enabled = !vm.working) {
                             Text("Delete everything", color = MaterialTheme.colorScheme.error)

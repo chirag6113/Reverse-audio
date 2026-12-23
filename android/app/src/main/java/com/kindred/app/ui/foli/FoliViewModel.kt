@@ -30,6 +30,7 @@ private data class TourStop(val route: String, val look: FoliLook, val text: Str
 private val TOUR = listOf(
     TourStop("home", FoliLook.Point, "This is home. I put a story I think you'll love at the top every time."),
     TourStop("explore", FoliLook.Curious, "Looking for something special? Search here, or pick a genre."),
+    TourStop("buddy", FoliLook.Love, "And here lives your buddy! Pick an egg, keep it warm, and see who hatches."),
     TourStop("library", FoliLook.Read, "Every story you start, finish or heart waits for you here."),
     TourStop("profile", FoliLook.Happy, "Change your taste and see your credits here. You can hide me here too, but I'd miss you!"),
 )
@@ -63,6 +64,9 @@ class FoliViewModel @Inject constructor(
     var talking by mutableStateOf(false)
         private set
     var crisis by mutableStateOf<String?>(null)
+
+    /** On the tour Foli goes everywhere, also where it normally steps back. */
+    val touring get() = tourRoute != null || bubble?.step != null
 
     private var screen = "home"
     private var tour = -1
@@ -152,6 +156,7 @@ class FoliViewModel @Inject constructor(
         screen = route ?: return
         hintJob?.cancel()
         if (tour >= 0) return
+        if (route == "buddy") { bubbleJob?.cancel(); bubble = null; return } // someone else does the talking there
         if (sayingGoodbye) { sayingGoodbye = false; return }
         if (look == FoliLook.Read) show(FoliLook.Happy)
         stayAwake()
