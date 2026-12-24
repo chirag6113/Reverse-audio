@@ -15,4 +15,10 @@ class TourTest {
     @Test fun `opening another stop's page carries on from there`() = assertEquals(3, tourAt("library", at = 0, reached = true))
 
     @Test fun `opening a story ends the tour`() = assertEquals(-1, tourAt("story", at = 0, reached = true))
+
+    @Test fun `on the buddy's page Foli knows who lives there`() {
+        assertEquals("And here lives Mossy! Drop by every day. Talking and playing brings you closer.", buddyStop("Mossy", hatched = true))
+        assertEquals("This is your egg's nest. Keep it warm and see who hatches!", buddyStop("", hatched = false))
+        assertEquals("A buddy can live here! Pick an egg, keep it warm, and see who hatches.", buddyStop(null, hatched = false))
+    }
 }

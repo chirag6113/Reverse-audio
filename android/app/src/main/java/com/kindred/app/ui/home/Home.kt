@@ -62,6 +62,7 @@ import com.kindred.app.ui.components.then
 import com.kindred.app.ui.components.underClock
 import com.kindred.app.ui.foli.FoliEvent
 import com.kindred.app.ui.foli.FoliGuide
+import com.kindred.app.ui.foli.foliKeepsClear
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Calendar
 import javax.inject.Inject
@@ -131,7 +132,7 @@ fun HomeScreen(
                 home.forYou.firstOrNull()?.let { hero -> item { Hero(hero, img(hero.cover), onClick = { onOpenStory(hero.id) }) } }
                 item(key = "buddy") {
                     val b by vm.buddy.collectAsState()
-                    if (b.loaded) BuddyCard(b, onBuddy, Modifier.padding(horizontal = 20.dp))
+                    if (b.loaded) BuddyCard(b, onBuddy, Modifier.padding(horizontal = 20.dp).foliKeepsClear())
                 }
                 if (home.continueStories.isNotEmpty()) {
                     item {
@@ -158,7 +159,7 @@ private fun Hero(story: Story, imageUrl: String?, onClick: () -> Unit) {
             .padding(horizontal = 20.dp)
             .fillMaxWidth()
             .widthIn(max = 640.dp)
-            .aspectRatio(0.95f)
+            .aspectRatio(1.05f)
             .clip(RoundedCornerShape(28.dp))
             .clickable(onClickLabel = "Open ${story.title}", onClick = onClick),
     ) {

@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kindred.app.data.ApiException
+import com.kindred.app.data.BuddyRepository
 import com.kindred.app.data.ChatRepository
 import com.kindred.app.data.FoliAction
 import com.kindred.app.data.FoliLine
@@ -25,12 +26,19 @@ data class FoliBubble(val text: String, val action: FoliAction? = null, val step
 /** One message in the chat with Foli. */
 data class FoliMessage(val id: Long, val mine: Boolean, val text: String, val action: FoliAction? = null, val writing: Boolean = false, val failed: Boolean = false)
 
+/** What Foli says on the buddy's page: before there's an egg, while it's warming (no name yet), and with a buddy there. */
+internal fun buddyStop(name: String?, hatched: Boolean): String = when {
+    hatched -> "And here lives ${name ?: "your buddy"}! Drop by every day. Talking and playing brings you closer."
+    name != null -> "This is your egg's nest. Keep it warm and see who hatches!"
+    else -> "A buddy can live here! Pick an egg, keep it warm, and see who hatches."
+}
+
 private data class TourStop(val route: String, val look: FoliLook, val text: String)
 
 private val TOUR = listOf(
     TourStop("home", FoliLook.Point, "This is home. I put a story I think you'll love at the top every time."),
     TourStop("explore", FoliLook.Curious, "Looking for something special? Search here, or pick a genre."),
-    TourStop("buddy", FoliLook.Love, "And here lives your buddy! Pick an egg, keep it warm, and see who hatches."),
+    TourStop("buddy", FoliLook.Love, buddyStop(null, false)),
     TourStop("library", FoliLook.Read, "Every story you start, finish or heart waits for you here."),
     TourStop("profile", FoliLook.Happy, "Change your taste and see your credits here. You can hide me here too, but I'd miss you!"),
 )
@@ -49,6 +57,7 @@ private val ONCE = listOf("explore-ask", "library-empty", "story-free", "roles-"
 class FoliViewModel @Inject constructor(
     private val chat: ChatRepository,
     private val store: FoliStore,
+    private val buddy: BuddyRepository,
     val guide: FoliGuide,
 ) : ViewModel() {
     /** null until we know whether the player has hidden Foli. */
@@ -209,7 +218,8 @@ class FoliViewModel @Inject constructor(
         tourRoute = stop.route
         tourReached = screen == stop.route
         show(stop.look)
-        say(stop.text, step = tour + 1)
+        val b = buddy.state.value.buddy
+        say(if (stop.route == "buddy") buddyStop(b?.name, b?.hatched == true) else stop.text, step = tour + 1)
     }
 
     fun nextStop() {

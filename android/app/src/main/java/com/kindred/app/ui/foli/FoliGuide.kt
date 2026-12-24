@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import kotlinx.coroutines.channels.BufferOverflow
@@ -62,6 +64,9 @@ class FoliGuide @Inject constructor() {
     /** Where Foli last was, so it's still there after its chat or another page closes instead of flying in again. */
     var spot: Offset? = null
 
+    /** Something on the page Foli's words shouldn't cover, such as the player's buddy. Null when there's nothing like that. */
+    var keepClear by mutableStateOf<Rect?>(null)
+
     fun sitOn(who: Any, top: Float) { owner = who; perch = top }
 
     /** Only the screen Foli is sitting on can take the seat away (the next screen may already have offered one). */
@@ -98,4 +103,12 @@ fun Modifier.foliSeat(): Modifier {
     val me = remember { Any() }
     DisposableEffect(guide) { onDispose { guide.leave(me) } }
     return onGloballyPositioned { guide.sitOn(me, it.positionInRoot().y) }
+}
+
+/** Asks Foli not to put its speech bubble over this element. */
+@Composable
+fun Modifier.foliKeepsClear(): Modifier {
+    val guide = LocalFoli.current ?: return this
+    DisposableEffect(guide) { onDispose { guide.keepClear = null } }
+    return onGloballyPositioned { guide.keepClear = it.boundsInRoot() }
 }

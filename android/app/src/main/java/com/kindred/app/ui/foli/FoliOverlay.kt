@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -215,8 +216,12 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
         var last by remember { mutableStateOf<FoliBubble?>(null) }
         vm.bubble?.let { last = it }
         val onRight = nowHome.x + size / 2 > w / 2
-        // Sitting on the tray, a passing remark goes beside Foli, where it doesn't cover the story.
-        val beside = seated && last?.action == null && last?.step == null
+        // What was in the way when the bubble appeared. Kept until the next one, so the bubble doesn't jump while the page scrolls.
+        val inTheWay = vm.guide.keepClear != null
+        val avoid = remember(last, inTheWay) { vm.guide.keepClear?.takeIf { it.height > 0f } }
+        val covers = !seated && with(density) { hides(nowHome.y + size * HEAD, avoid, bottom + size, tall = 160.dp.toPx(), room = 88.dp.toPx()) }
+        // Beside Foli: a passing remark while it sits on the tray, so the story stays readable, or words that would hide the buddy.
+        val beside = (seated && last?.action == null && last?.step == null) || covers
         // High up on the page there's more room underneath, and the title or search box stays readable.
         val below = !beside && nowHome.y + size * HEAD - bubbleSize.height < statusBar + with(density) { 112.dp.toPx() } && nowHome.y + size + bubbleSize.height < bottom + size
         val origin = TransformOrigin(if (onRight) 0.92f else 0.08f, if (beside) 0.8f else if (below) 0f else 1f)
@@ -227,9 +232,9 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
             modifier = Modifier.offset {
                 val margin = 12.dp.toPx()
                 if (beside) {
-                    val body = size * SEATED_SCALE
+                    val body = size * scale
                     val x = if (onRight) pos.value.x + size * 0.54f - body * 0.5f - bubbleSize.width else pos.value.x + size * 0.54f + body * 0.46f
-                    return@offset IntOffset(x.coerceIn(margin * 0.5f, (w - bubbleSize.width - margin * 0.5f).coerceAtLeast(margin * 0.5f)).roundToInt(), (pos.value.y + size * (FEET - 0.03f) - bubbleSize.height - 5.dp.toPx()).roundToInt())
+                    return@offset IntOffset(x.coerceIn(margin * 0.5f, (w - bubbleSize.width - margin * 0.5f).coerceAtLeast(margin * 0.5f)).roundToInt(), lower(pos.value.y + size * (FEET - 0.03f) - bubbleSize.height - 5.dp.toPx(), if (covers) avoid else null, bottom + size - bubbleSize.height).roundToInt())
                 }
                 val x = if (onRight) pos.value.x + size - bubbleSize.width - margin * 0.5f else pos.value.x + margin * 0.5f
                 if (below) return@offset IntOffset(x.coerceIn(margin, (w - bubbleSize.width - margin).coerceAtLeast(margin)).roundToInt(), (pos.value.y + size * 0.97f).roundToInt())
@@ -316,6 +321,13 @@ internal fun SmallButton(label: String, onClick: () -> Unit) {
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
+
+/** Whether a bubble up to [tall] above Foli's [head] would hide [avoid], with at least [room] left under it, above the [floor], to put the words instead. */
+internal fun hides(head: Float, avoid: Rect?, floor: Float, tall: Float, room: Float): Boolean =
+    avoid != null && avoid.top < head && avoid.bottom > head - tall && floor - avoid.bottom >= room
+
+/** Moves the bubble down until it's clear of [avoid], but never further than [lowest]. */
+internal fun lower(y: Float, avoid: Rect?, lowest: Float): Float = if (avoid == null) y else y.coerceAtLeast(avoid.bottom + 6f).coerceAtMost(maxOf(lowest, y))
 
 private val TailHeight = 9.dp
 

@@ -34,6 +34,12 @@ test("home has personalised sections, and teens never see mature stories", async
   assert.equal(home.forYou[0].category.id, "mystery", "the user's genre comes first");
   assert.ok(home.trending.length && home.new.length);
   assert.ok(home.forYou.some((s) => s.mature), "adults see mature stories");
+  const first = home.forYou[0];
+  const role = (await call(`/v1/stories/${first.id}`, { token: adult })).data.story.roles[0].id;
+  assert.equal((await call("/v1/playthroughs", { method: "POST", token: adult, body: { storyId: first.id, roleId: role, playerName: "Mira" } })).status, 201);
+  const later = (await call("/v1/home", { token: adult })).data;
+  assert.notEqual(later.forYou[0].id, first.id, "a story that's already going makes room for a new one");
+  assert.equal(later.continue[0].storyId, first.id);
 
   const teen = await onboard({ birthDate: teenBirthDate() });
   const teenHome = (await call("/v1/home", { token: teen })).data;

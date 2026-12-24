@@ -35,6 +35,8 @@ export function hintFor(screen, ctx) {
       if (ctx.buddy?.ready === "hatch") return { id: `buddy-hatch-${ctx.buddy.id}`, mood: "excited", text: `Did you hear that? Your ${ctx.buddy.eggName} just cracked. Come quick!`, action: go("buddy", "Go to the nest") };
       if (ctx.buddy?.ready === "grow") return { id: `buddy-grow-${ctx.buddy.id}-${ctx.buddy.stage}`, mood: "excited", text: `Something is different about ${ctx.buddy.name} today. Go and look!`, action: go("buddy", `See ${ctx.buddy.name}`) };
       if (latest) {
+        // The buddy's card is on this page too, so with a buddy the line is short and speaks for both of them.
+        if (ctx.buddy?.name) return { id: `continue-${latest.id}-${latest.stage}`, mood: "excited", text: `${ctx.buddy.name} and I kept your page with ${latest.characterName}.`, action: continueStory(latest) };
         return { id: `continue-${latest.id}-${latest.stage}`, mood: "excited", text: `${latest.characterName} is still waiting in “${latest.storyTitle}”. Shall we go back?`, action: continueStory(latest) };
       }
       return fresh ? { id: `pick-${fresh.id}`, mood: "happy", text: `I found one for you, ${firstName}: “${fresh.title}”. ${fresh.tagline}`, action: openStory(fresh) } : null;

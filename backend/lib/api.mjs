@@ -250,8 +250,10 @@ export function createApi(db, cfg) {
       const settings = getSettings(db);
       const all = eligibleStories(db, u);
       const liked = new Set(parse(u.genres, []));
+      // Stories already started have their own place on Home ("Continue your stories"), so here they come last.
+      const started = new Set(db.prepare("SELECT DISTINCT story_id FROM playthroughs WHERE user_id = ?").all(u.id).map((p) => p.story_id));
       const forYou = [...all].sort((a, b) =>
-        (liked.has(b.category_id) - liked.has(a.category_id)) || (b.featured - a.featured) || (b.plays - a.plays)).slice(0, 10);
+        (started.has(a.id) - started.has(b.id)) || (liked.has(b.category_id) - liked.has(a.category_id)) || (b.featured - a.featured) || (b.plays - a.plays)).slice(0, 10);
       const trending = [...all].sort((a, b) => (b.recent_plays - a.recent_plays) || (b.plays - a.plays) || (b.featured - a.featured)).slice(0, 10);
       const fresh = [...all].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10);
       const ongoing = db.prepare(`SELECT p.*, s.title, s.cover, s.milestones, r.label, r.ai_name, r.ai_image FROM playthroughs p
@@ -275,7 +277,7 @@ export function createApi(db, cfg) {
       let list = eligibleStories(db, u);
       if (category) list = list.filter((s) => s.category_id === category);
       if (q) list = list.filter((s) => `${s.title} ${s.tagline} ${s.category_name}`.toLowerCase().includes(q));
-      list.sort(sort === "new" ? (a, b) => b.created_at.localeCompare(a.created_at) : (a, b) => b.plays - a.plays);
+      list.sort(sort === "new" ? (a, b) => b.created_at.localeCompare(a.created_at) : (a, b) => (b.plays - a.plays) || (b.featured - a.featured) || b.created_at.localeCompare(a.created_at));
       return [200, { stories: list.map((s) => storyDto(s)) }];
     },
 

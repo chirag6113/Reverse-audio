@@ -53,6 +53,11 @@ test("home hint runs to the nest when the egg is ready, and to the buddy when it
   assert.equal((await hint()).action.type, "open_story");
   s.db.prepare("UPDATE companions SET growth_xp = 130").run();
   assert.match((await hint()).text, /Pip/);
+  s.db.prepare("UPDATE companions SET growth_xp = 0").run();
+  const p = (await s.call("/v1/playthroughs", { method: "POST", token, body: { storyId: "lab-partners", roleId: "lab-partners-student", playerName: "Mira" } })).data.playthrough;
+  const both = await hint();
+  assert.match(both.text, /^Pip and I kept your page/);
+  assert.equal(both.action.id, p.id);
 });
 
 test("quick questions are answered from real data without the AI and don't count", async (t) => {
