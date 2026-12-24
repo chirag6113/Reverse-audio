@@ -1,5 +1,6 @@
 package com.kindred.app.ui.buddy
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -10,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -76,6 +78,8 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.kindred.app.data.BuddyMilestone
 import com.kindred.app.data.isoMillis
 import com.kindred.app.ui.components.spill
@@ -186,28 +190,30 @@ fun timeUntil(iso: String?, now: Long = System.currentTimeMillis()): String {
     }
 }
 
-/** A milestone, celebrated once. Sits over the screen until it's tapped away. */
+/**
+ * A milestone, celebrated once. It has its own window, so it also covers the tab bar and Back closes it.
+ * When several were reached together, the next one follows as soon as this one is tapped away.
+ */
 @Composable
 fun MilestoneCard(m: BuddyMilestone?, colors: BuddyColors, onDone: (BuddyMilestone) -> Unit) {
-    val sparks = remember { Sparks() }
+    if (m == null) return
     val sounds = LocalBuddySounds.current
-    LaunchedEffect(m) { if (m != null) { sounds?.play(Sound.Twinkle); delay(150); sparks.burst(Offset(0.5f, 0.42f), 26, 1.3f) } }
-    AnimatedVisibility(m != null, enter = fadeIn(), exit = fadeOut()) {
-        val shown = remember { m } ?: return@AnimatedVisibility
-        Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close") { onDone(shown) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                Modifier.padding(28.dp).widthIn(max = 380.dp), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, colors.main.copy(alpha = 0.6f)),
-            ) {
-                Column(Modifier.padding(24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Canvas(Modifier.size(44.dp)) { SparkShape(colors.spark).draw(this, 0.5f, 0.5f, 0.32f, 0f, colors.main, 1f) }
-                    Text(shown.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                    Text(shown.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(4.dp))
-                    BuddyButton("Lovely", colors, { onDone(shown) })
+    Dialog({ onDone(m) }, DialogProperties(usePlatformDefaultWidth = false)) {
+        val sparks = remember { Sparks() }
+        LaunchedEffect(m.id) { sounds?.play(Sound.Twinkle); delay(150); sparks.burst(Offset(0.5f, 0.42f), 26, 1.3f) }
+        Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close") { onDone(m) }, contentAlignment = Alignment.Center) {
+            AnimatedContent(m, label = "milestone", contentAlignment = Alignment.Center, transitionSpec = { fadeIn(tween(220, delayMillis = 120)) togetherWith fadeOut(tween(120)) }) { shown ->
+                Surface(
+                    Modifier.padding(28.dp).widthIn(max = 380.dp), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, colors.main.copy(alpha = 0.6f)),
+                ) {
+                    Column(Modifier.padding(24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Canvas(Modifier.size(44.dp)) { SparkShape(colors.spark).draw(this, 0.5f, 0.5f, 0.32f, 0f, colors.main, 1f) }
+                        Text(shown.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                        Text(shown.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(4.dp))
+                        BuddyButton("Lovely", colors, { onDone(shown) })
+                    }
                 }
             }
             BuddyParticles(colors, sparks, Modifier.fillMaxSize(), drifting = 0)

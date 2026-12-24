@@ -305,6 +305,8 @@ export function checkMilestones(db, companionId) {
     if (!remember(db, c, { kind: "milestone", ref: m.id, title: m.title, text, importance: 4 })) continue;
     const got = award(db, c.id, "milestone", { ref: m.id, xp: m.xp, bond: m.bond });
     reached.push({ id: m.id, title: m.title, text, xp: got.xp, bond: got.bond });
+    // Its bond can lift the two of you to the next level, and that is worth a word too.
+    if (got.levelUp?.text) reached.push({ id: `bond-${got.levelUp.level}`, title: got.levelUp.name, text: got.levelUp.text, xp: 0, bond: 0 });
     track(db, c.user_id, "milestone_reached", { id: m.id });
   }
   return reached;

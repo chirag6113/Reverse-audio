@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kindred.app.data.Buddy
 import com.kindred.app.data.TodayItem
@@ -222,7 +223,7 @@ private fun Hide(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: (
                 ) {
                     val body = egg * 0.8f
                     if (i == place) Box(Modifier.height(h), contentAlignment = Alignment.BottomCenter) {
-                        BuddySprite(buddy.egg.id, buddy.stage.number, body, Modifier.offset(y = -egg * (0.18f + 0.72f * peek.value)), puppet = puppet, glow = colors.glow, shadow = false, fullSize = true)
+                        BuddySprite(buddy.egg.id, buddy.stage.number, body, Modifier.offset { IntOffset(0, -(egg * (0.18f + 0.72f * peek.value)).roundToPx()) }, puppet = puppet, glow = colors.glow, shadow = false, fullSize = true)
                     }
                     EggSprite(id, colors, egg, motion = motions[i], warmth = { 0f })
                 }

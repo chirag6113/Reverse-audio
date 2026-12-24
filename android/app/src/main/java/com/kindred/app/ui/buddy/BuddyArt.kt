@@ -53,13 +53,19 @@ internal object BuddyArt {
 @Composable
 fun rememberBuddyFrames(egg: String, stage: Int): State<BuddyFrames?> {
     val res = LocalContext.current.resources
-    return produceState(BuddyArt.ready(egg, stage), egg, stage) { value = BuddyArt.load(res, egg, stage) }
+    return produceState(BuddyArt.ready(egg, stage), egg, stage) {
+        val loaded = BuddyArt.load(res, egg, stage)
+        value = loaded
+    }
 }
 
 @Composable
 fun rememberEggFrames(egg: String): State<EggFrames?> {
     val res = LocalContext.current.resources
-    return produceState(BuddyArt.ready(egg), egg) { value = BuddyArt.load(res, egg) }
+    return produceState(BuddyArt.ready(egg), egg) {
+        val loaded = BuddyArt.load(res, egg)
+        value = loaded
+    }
 }
 
 /** The creature's colours, from the server. */

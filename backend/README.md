@@ -1,6 +1,6 @@
 # Kindred backend
 
-The server behind the Kindred app: stories, accounts, credits, safety, Foli the guide, and the admin panel.
+The server behind the Kindred app: stories, accounts, credits, safety, buddies, Foli the guide, and the admin panel.
 Node 22.13+ with SQLite built in. One dependency: [`ws`](https://github.com/websockets/ws) for the live chat connection.
 
 ```
@@ -36,6 +36,8 @@ One WebSocket serves the story chat and Foli's chat. It takes the same `Authoriz
 handlers as HTTP, so credits, ages, limits and safety are identical. The message format is at the top of `lib/live.mjs`.
 
 - Words are streamed as the model writes them. The explicit-content check runs on every piece before it is sent.
+- `reset` says that the words sent so far don't count. With `again: true` new ones follow, so the app keeps the old words
+  on screen until they arrive; without it the reply was withdrawn. This is what keeps the chat from flashing.
 - One reply at a time per story, so a double tap or a second phone can't spend two credits on one line.
 - If the phone drops off, the reply is still finished, saved and charged once; the app asks for it when it's back.
 - Limits: 4 connections per player, 20 messages per 10 seconds, 8 KB per message.
@@ -46,6 +48,12 @@ handlers as HTTP, so credits, ages, limits and safety are identical. The message
 questions come from real data without the AI. Free text goes to the AI with a list of the stories this player may open;
 a story button appears only if the reply names one of them. Chat is free, with a daily limit (admin → Settings).
 Messages aren't stored, only how many were sent today.
+
+## Buddies (`lib/buddy/`)
+
+Six eggs, hatching, growing up, the bond, memories, daily moments and the buddy's chat, all under `/v1/buddy/*`.
+The rules, tables and how the AI is briefed: [`docs/COMPANION.md`](../docs/COMPANION.md). The database upgrades itself
+to version 3 on the first start; only new tables are added. Still, copy `data/kindred.db*` somewhere safe first.
 
 ## Test
 

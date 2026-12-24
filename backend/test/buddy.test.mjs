@@ -180,6 +180,16 @@ test("it grows one age at a time, only when ready, once, and each age is celebra
   assert.ok((await p.call("GET", "/v1/buddy/memories")).data.memories.some((m) => m.title === "All grown up"));
 });
 
+test("a level reached through a milestone is celebrated along with it", async (t) => {
+  const s = await start(t);
+  const p = await player(s);
+  p.set("stage = 4, growth_xp = 1400, bond_points = 59, bond_level = 2");
+  const r = (await p.call("POST", "/v1/buddy/evolve", { to: 5 })).data;
+  assert.equal(p.row().bond_level, 3);
+  assert.deepEqual(r.milestones.map((m) => m.title), ["All grown up", "Playmates"]);
+  assert.equal(new Set(r.milestones.map((m) => m.id)).size, 2);
+});
+
 test("time away costs nothing and coming back is welcomed", async (t) => {
   const s = await start(t);
   const p = await player(s);

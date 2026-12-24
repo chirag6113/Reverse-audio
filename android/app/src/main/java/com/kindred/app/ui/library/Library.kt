@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,9 +39,9 @@ import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.MessageState
 import com.kindred.app.ui.components.ProgressRow
 import com.kindred.app.ui.components.StoryRow
+import com.kindred.app.ui.components.TextUpTo
 import com.kindred.app.ui.components.load
 import com.kindred.app.ui.components.then
-import com.kindred.app.ui.components.TextUpTo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -68,7 +69,7 @@ class LibraryViewModel @Inject constructor(val api: KindredApi) : ViewModel() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(onContinue: (String) -> Unit, onOpenStory: (String) -> Unit, onExplore: () -> Unit, vm: LibraryViewModel = hiltViewModel()) {
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(tab) { vm.load(tab) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text("My stories", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp))
