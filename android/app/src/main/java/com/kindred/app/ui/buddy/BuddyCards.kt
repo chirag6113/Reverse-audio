@@ -23,14 +23,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kindred.app.data.Buddy
 import com.kindred.app.data.BuddyAside
 import com.kindred.app.data.BuddyState
+import com.kindred.app.ui.foli.LocalFoli
+import com.kindred.app.ui.foli.Move
+import com.kindred.app.ui.foli.foliFriend
+import kotlinx.coroutines.delay
 
 /** The buddy's place on Home: three eggs to be curious about, the egg you're warming, or your friend. */
 @Composable
@@ -47,7 +53,7 @@ fun BuddyCard(state: BuddyState, onOpen: () -> Unit, modifier: Modifier = Modifi
                     Still("nature", 1, Modifier.size(62.dp, 78.dp).offset(x = 29.dp).graphicsLayer { rotationZ = 9f })
                     Still("love", 1, Modifier.size(72.dp, 90.dp))
                 }
-                b.hatched -> BuddySprite(b.egg.id, b.stage.number, 104.dp, glow = colors!!.glow, fullSize = true)
+                b.hatched -> CardBuddy(b, colors!!)
                 else -> EggSprite(b.egg.id, colors!!, 96.dp, warmth = { (b.warmth?.value ?: 0) / 100f }, cracks = { nestCracks(b.warmth?.value ?: 0) })
             }
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 2.dp)) {
@@ -65,6 +71,31 @@ fun BuddyCard(state: BuddyState, onOpen: () -> Unit, modifier: Modifier = Modifi
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
         }
     }
+}
+
+/** The buddy in its card. When Foli is around they greet each other, play, and fall asleep together. */
+@Composable
+private fun CardBuddy(b: Buddy, colors: BuddyColors) {
+    val puppet = rememberBuddyPuppet()
+    val foli = LocalFoli.current
+    LaunchedEffect(foli) {
+        foli?.moves?.collect { move ->
+            when (move) {
+                Move.Hop -> puppet.hop()
+                Move.Joy -> { puppet.hop(1.15f); puppet.smile(1.8f) }
+                Move.Wiggle -> { puppet.wiggle(0.8f); puppet.smile(1.4f) }
+            }
+        }
+    }
+    val sleepy = foli != null && foli.here && foli.asleep
+    LaunchedEffect(sleepy) {
+        if (sleepy) { delay(1_100); puppet.asleep = true } // Foli first
+        else if (puppet.asleep) { puppet.asleep = false; puppet.startle(); delay(500); puppet.smile(1.2f) }
+    }
+    BuddySprite(
+        b.egg.id, b.stage.number, 104.dp, Modifier.foliFriend(), puppet,
+        tilt = { foli?.toFriend?.let { puppet.attend(0.2f); -it } ?: Offset.Zero }, glow = colors.glow, fullSize = true,
+    )
 }
 
 @Composable

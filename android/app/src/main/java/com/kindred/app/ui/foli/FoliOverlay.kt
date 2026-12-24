@@ -88,6 +88,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.kindred.app.data.FoliAction
 import com.kindred.app.ui.components.spill
 import kotlin.math.hypot
@@ -117,7 +120,7 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
     val motion = rememberMotionAllowed()
     val tilt = rememberPhoneTilt(active = motion)
 
-    DisposableEffect(Unit) { vm.guide.here = true; onDispose { vm.guide.here = false } }
+    DisposableEffect(Unit) { vm.guide.here = true; onDispose { vm.guide.here = false; vm.guide.toFriend = null } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
@@ -131,7 +134,13 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
         val perch = vm.guide.perch
         val seated = perch != null
         val (right, height) = place
-        val home = Offset(
+        val visit = when (vm.visiting) {
+            // On the right, where the picture above the card has no words or buttons.
+            Spot.Card -> vm.guide.keepClear?.let { Offset(minOf(w * 0.56f, w - size), it.top - size * (FEET - 0.03f)) }
+            Spot.Side -> vm.guide.friend?.let { Offset(it.right - size * 0.32f, it.bottom - size) }
+            null -> null
+        }
+        val home = visit ?: Offset(
             if (right) w - size - edge else edge,
             if (perch != null) perch - size * (FEET - 0.03f) else top + (bottom - top).coerceAtLeast(0f) * height,
         )
@@ -142,7 +151,7 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
         LaunchedEffect(Unit) { back.animateTo(1f, spring(0.62f, 380f)) }
         var dragging by remember { mutableStateOf(false) }
         val carried = remember { Carried() }
-        val scale by animateFloatAsState(if (seated) SEATED_SCALE else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "foli size")
+        val scale by animateFloatAsState(if (seated || visit != null) SEATED_SCALE else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "foli size")
         val lift by animateFloatAsState(if (dragging) 1.10f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "foli lift")
 
         LaunchedEffect(home, dragging) {
@@ -157,6 +166,20 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
         }
         // Each frame needs the push twice (sprite and lean); keep the last one so it isn't decayed twice.
         val lastPush = remember { mutableStateOf(Offset.Zero) }
+
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        if (motion) LaunchedEffect(lifecycle, size, top) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.keepCompany(room = { (vm.guide.keepClear?.top ?: 0f) - size * SEATED_SCALE > top }) }
+        }
+        val middle = Offset(size / 2, size / 2)
+        /** Where Foli looks. Works out for both where the other one is. */
+        val eyes = remember(tilt, w) {
+            {
+                val there = vm.guide.friend?.takeIf { vm.watching }?.let { towards(pos.value + middle, it.center, w * 0.4f) }
+                vm.guide.toFriend = there
+                there ?: tilt()
+            }
+        }
 
         val nowHome by rememberUpdatedState(home)
         val nowSeated by rememberUpdatedState(seated)
@@ -191,12 +214,13 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
                             carried.v = carried.v * 0.6f + by * (0.055f / density.density)
                             scope.launch { pos.snapTo(Offset((pos.value.x + by.x).coerceIn(-size * 0.2f, w - size * 0.8f), (pos.value.y + by.y).coerceIn(range.first * 0.5f, h - size))) }
                         },
-                        onDragCancel = { dragging = false },
+                        onDragCancel = { dragging = false; vm.place?.let { vm.putDown(it.first, null, wild = false) } },
                         onDragEnd = {
                             val wild = hypot(carried.v.x, carried.v.y) > 0.9f
                             val (a, b) = range
                             val y = if (nowSeated) null else ((pos.value.y - a) / (b - a).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            vm.putDown(pos.value.x + size / 2 > w / 2, y, wild)
+                            val close = vm.guide.friend?.let { (it.center - pos.value - middle).getDistance() < size * 1.3f } == true
+                            vm.putDown(pos.value.x + size / 2 > w / 2, y, wild, close)
                             dragging = false
                         },
                     )
@@ -206,7 +230,7 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
                 look = vm.look,
                 size = FloatSize,
                 energy = { hypot(lastPush.value.x, lastPush.value.y).coerceAtMost(1f) },
-                turn = tilt,
+                turn = eyes,
                 push = { push().also { lastPush.value = it } },
                 motion = motion,
             )
@@ -254,6 +278,10 @@ fun FoliOverlay(vm: FoliViewModel, bottomBar: Dp, onAction: (FoliAction) -> Unit
         FoliSparkles(
             vm.burst,
             Modifier.offset { IntOffset((pos.value.x - size * 0.6f).roundToInt(), (pos.value.y - size * 0.6f).roundToInt()) }.size(FloatSize * 2.2f),
+        )
+        FoliSparkles(
+            vm.friendBurst,
+            Modifier.offset { val at = (vm.guide.friend?.center ?: Offset(-w, -h)) - middle * 2.2f; IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.size(FloatSize * 2.2f),
         )
     }
 }
@@ -321,6 +349,10 @@ internal fun SmallButton(label: String, onClick: () -> Unit) {
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
+
+/** The direction from one place to another, −1…1 on each axis: as far as [reach] or further is all the way. */
+internal fun towards(from: Offset, to: Offset, reach: Float): Offset =
+    ((to - from) / reach).let { Offset(it.x.coerceIn(-1f, 1f), it.y.coerceIn(-1f, 1f)) }
 
 /** Whether a bubble up to [tall] above Foli's [head] would hide [avoid], with at least [room] left under it, above the [floor], to put the words instead. */
 internal fun hides(head: Float, avoid: Rect?, floor: Float, tall: Float, room: Float): Boolean =

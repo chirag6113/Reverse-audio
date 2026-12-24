@@ -81,6 +81,7 @@ class BuddyPuppet {
     internal var turnY = 0f
     private var glance = 0f
     private var glanceLeft = 0f
+    private var attentive = 0f
     internal var flutter = 0f
     internal var face = Face.Calm
     internal var before = Face.Calm
@@ -94,6 +95,8 @@ class BuddyPuppet {
     fun speak(text: String) { talkLeft = (text.length * 0.045f).coerceIn(0.6f, 5f) }
     fun hop(strength: Float = 1f) { if (lift <= 0.001f) { liftSpeed = 1.5f * strength; squashSpeed -= 1.6f } }
     fun wiggle(strength: Float = 1f) { leanSpeed += (if (Random.nextBoolean()) 1f else -1f) * 90f * strength; flutter = 1f }
+    /** Has eyes only for what `tilt` points at, and leans that way: no looking around or fidgeting for a while. */
+    fun attend(seconds: Float) { attentive = maxOf(attentive, seconds); glanceLeft = 0f; nextIdea = maxOf(nextIdea, seconds) }
     fun startle() { squashSpeed += 3f; flutter = 1f }
 
     internal enum class Face { Calm, Joy, Talk }
@@ -123,7 +126,8 @@ class BuddyPuppet {
         }
         squashSpeed += (-squash * 240f - squashSpeed * 13f) * dt; squash = (squash + squashSpeed * dt).coerceIn(-0.22f, 0.22f)
         val f = finger
-        val wantLean = (f?.x ?: 0f) * 7f + if (asleep) 0f else sin(time * 1.1f) * 1.3f * age.wobble * manner.sway
+        attentive -= dt
+        val wantLean = (f?.x ?: if (attentive > 0f) tilt.x * 0.8f else 0f) * 7f + if (asleep) 0f else sin(time * 1.1f) * 1.3f * age.wobble * manner.sway
         leanSpeed += ((wantLean - lean) * 80f - leanSpeed * 9f) * dt; lean = (lean + leanSpeed * dt).coerceIn(-16f, 16f)
         flutter = (flutter - dt * 0.9f).coerceAtLeast(0f)
         val lookX = when { asleep -> 0f; f != null -> f.x; glanceLeft > 0f -> glance; else -> tilt.x + sin(time * 0.5f) * 0.3f }

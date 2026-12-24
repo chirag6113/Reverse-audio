@@ -67,6 +67,22 @@ class FoliGuide @Inject constructor() {
     /** Something on the page Foli's words shouldn't cover, such as the player's buddy. Null when there's nothing like that. */
     var keepClear by mutableStateOf<Rect?>(null)
 
+    // ---------- Foli and the player's buddy ----------
+
+    /** Where the buddy is on the page, as long as it can be seen. Null when it can't, or when nothing on this phone may move. */
+    var friend by mutableStateOf<Rect?>(null)
+
+    /** Which way the buddy is from Foli (−1…1 on each axis) while they have eyes for each other, else null. Read in every frame, so no state. */
+    var toFriend: Offset? = null
+
+    /** Foli has dozed off. A buddy on the page does the same. */
+    var asleep by mutableStateOf(false)
+
+    private val _moves = MutableSharedFlow<Move>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** What the buddy does next in something they do together. Foli keeps the time for both. */
+    val moves = _moves.asSharedFlow()
+    fun ask(move: Move) { _moves.tryEmit(move) }
+
     fun sitOn(who: Any, top: Float) { owner = who; perch = top }
 
     /** Only the screen Foli is sitting on can take the seat away (the next screen may already have offered one). */
@@ -111,4 +127,12 @@ fun Modifier.foliKeepsClear(): Modifier {
     val guide = LocalFoli.current ?: return this
     DisposableEffect(guide) { onDispose { guide.keepClear = null } }
     return onGloballyPositioned { guide.keepClear = it.boundsInRoot() }
+}
+
+/** This is the player's buddy: Foli greets it and plays with it while it's in view. */
+@Composable
+fun Modifier.foliFriend(): Modifier {
+    val guide = LocalFoli.current?.takeIf { rememberMotionAllowed() } ?: return this
+    DisposableEffect(guide) { onDispose { guide.friend = null } }
+    return onGloballyPositioned { me -> guide.friend = me.boundsInRoot().takeIf { it.height > me.size.height * 0.7f } }
 }

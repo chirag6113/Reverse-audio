@@ -1,9 +1,11 @@
 package com.kindred.app.ui.foli
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kindred.app.data.ApiException
@@ -16,9 +18,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
+import kotlin.math.abs
 
 /** What Foli is saying above its head. */
 data class FoliBubble(val text: String, val action: FoliAction? = null, val step: Int? = null, val steps: Int = 0, val run: (() -> Unit)? = null)
@@ -70,6 +75,15 @@ class FoliViewModel @Inject constructor(
         private set
     var burst by mutableStateOf<Pair<Sparkle, Int>?>(null)
         private set
+    /** Hearts and stars around the buddy. Drawn with Foli's, on top of the page. */
+    var friendBurst by mutableStateOf<Pair<Sparkle, Int>?>(null)
+        private set
+    /** Foli is over at the buddy's for a moment. */
+    var visiting by mutableStateOf<Spot?>(null)
+        private set
+    /** Foli and the buddy look at each other. */
+    var watching = false
+        private set
     var place by mutableStateOf<Pair<Boolean, Float>?>(null)
         private set
     /** Set while the tour wants a certain screen; the navigation follows it. */
@@ -100,6 +114,9 @@ class FoliViewModel @Inject constructor(
     private var bubbleJob: Job? = null
     private var hintJob: Job? = null
     private var sleepJob: Job? = null
+    private var actJob: Job? = null
+    private val duo = Duo()
+    private var touchedAt = SystemClock.uptimeMillis()
 
     init {
         viewModelScope.launch { place = store.place() }
@@ -110,33 +127,110 @@ class FoliViewModel @Inject constructor(
     // ---------- looking and moving ----------
 
     private fun show(next: FoliLook, ms: Long? = null) {
+        stopPlaying()
         lookJob?.cancel()
         look = next
+        guide.asleep = next == FoliLook.Sleep
         if (ms != null) lookJob = viewModelScope.launch { delay(ms); look = FoliLook.Happy }
     }
 
     private fun sparkle(kind: Sparkle) { burst = kind to ++bursts }
+    private fun friendSparkle(kind: Sparkle) { friendBurst = kind to ++bursts }
 
     /** Falls asleep after a quiet minute; anything the player does wakes it up. */
     fun stayAwake() {
+        touchedAt = SystemClock.uptimeMillis()
         if (look == FoliLook.Sleep) show(FoliLook.Surprised, 700)
         sleepJob?.cancel()
         sleepJob = viewModelScope.launch {
             delay(SLEEPY_MS)
             while (bubble != null || talking || look == FoliLook.Read) delay(5_000)
             show(FoliLook.Sleep)
-            while (look == FoliLook.Sleep) { sparkle(Sparkle.Zzz); delay(2_600) }
+            while (look == FoliLook.Sleep) {
+                sparkle(Sparkle.Zzz); delay(1_300)
+                if (guide.friend != null && look == FoliLook.Sleep) friendSparkle(Sparkle.Zzz)
+                delay(1_300)
+            }
         }
     }
 
-    fun pickedUp() { stayAwake(); dismiss(); show(FoliLook.Surprised) }
+    /** The buddy follows Foli with its eyes while the player carries it around. */
+    fun pickedUp() { stayAwake(); dismiss(); show(FoliLook.Surprised); watching = true }
 
-    fun putDown(right: Boolean, height: Float?, wild: Boolean) {
+    /** [close]: next to the buddy. */
+    fun putDown(right: Boolean, height: Float?, wild: Boolean, close: Boolean = false) {
+        if (close) { duo.played(SystemClock.uptimeMillis()); play(Act.Cuddle); return }
         show(if (wild) FoliLook.Laugh else FoliLook.Happy, 1_300)
         if (height != null) {
             place = right to height
             viewModelScope.launch { store.setPlace(right, height) }
         } else place = right to (place?.second ?: 1f)
+    }
+
+    // ---------- together with the buddy ----------
+
+    /** Both play their half of [act]. Anything Foli has to do in the meantime ends it. */
+    private fun play(act: Act): Job {
+        stopPlaying()
+        lookJob?.cancel()
+        look = FoliLook.Happy
+        watching = true
+        visiting = act.spot
+        val job = viewModelScope.launch {
+            if (act.spot != null) launch {
+                // The page moved under Foli: go home instead of riding along.
+                val top = guide.keepClear?.top ?: 0f
+                snapshotFlow { guide.keepClear?.top }.first { it == null || abs(it - top) > 12f }
+                stopPlaying()
+            }
+            var t = 0L
+            act.beats.forEach { b ->
+                delay(b.at - t); t = b.at
+                b.foli?.let { look = it }
+                b.foliSparkle?.let(::sparkle)
+                b.buddy?.let(guide::ask)
+                b.buddySparkle?.let(::friendSparkle)
+            }
+            delay(act.ms - t)
+            stopPlaying()
+        }
+        if (job.isActive) actJob = job
+        return job
+    }
+
+    private fun stopPlaying() {
+        watching = false
+        val act = actJob ?: return
+        actJob = null
+        visiting = null
+        look = FoliLook.Happy
+        act.cancel()
+    }
+
+    /** The two meet on Home. Returns true if Foli had something to say about it: the first time, it tells the buddy who it is. */
+    private suspend fun greet(): Boolean {
+        val known = buddy.state.value
+        if (known.loaded && known.buddy?.hatched != true) return false
+        withTimeoutOrNull(1_500) { snapshotFlow { guide.friend }.first { it != null } } ?: return false
+        val b = buddy.state.value.buddy ?: return false
+        val first = !store.seen("met-${b.id}")
+        val act = duo.meet(SystemClock.uptimeMillis())
+        if (first) {
+            store.markSeen("met-${b.id}")
+            play(Act.Hello)
+            say("Oh, hello ${b.name.ifBlank { "little one" }}! I'm Foli. I think we'll be good friends.")
+        } else if (act != null) play(act).join()
+        return first
+    }
+
+    /** While the two are on the page and nobody needs Foli, they play now and then. [room]: Foli can sit on the buddy's card. */
+    suspend fun keepCompany(room: () -> Boolean) {
+        while (true) {
+            delay(1_000)
+            val busy = guide.friend == null || look != FoliLook.Happy || bubble != null || talking || touring || hushed || actJob != null
+            val now = SystemClock.uptimeMillis()
+            if (!busy) duo.play(now, quiet = now - touchedAt, room())?.let { play(it).join() }
+        }
     }
 
     // ---------- talking in a bubble ----------
@@ -162,6 +256,7 @@ class FoliViewModel @Inject constructor(
         val r = reactionTo(event) ?: return
         show(r.look, r.ms)
         r.sparkle?.let(::sparkle)
+        if (event == FoliEvent.Refreshed) guide.ask(Move.Joy)
         val action = when (event) {
             FoliEvent.NothingFound -> FoliAction("chat", "Ask Foli")
             is FoliEvent.StoryFinished -> FoliAction("explore", "Explore")
@@ -175,6 +270,7 @@ class FoliViewModel @Inject constructor(
     fun arrived(route: String?, storyId: String?, playthroughId: String?) {
         screen = route ?: return
         hintJob?.cancel()
+        stopPlaying()
         if (tour >= 0) {
             val at = tourAt(route, tour, tourReached)
             if (at >= 0) { if (at != tour) { tour = at; showStop() }; tourReached = tourReached || route == TOUR[at].route; return }
@@ -189,6 +285,7 @@ class FoliViewModel @Inject constructor(
             if (shown.value != true) return@launch
             delay(1_100) // let the screen settle first
             if (welcome()) return@launch
+            if (route == "home" && greet()) return@launch
             val hint = runCatching { chat.hint(route, storyId, playthroughId) }.getOrNull() ?: return@launch
             val once = ONCE.any { hint.id.startsWith(it) }
             if (hint.id in toldNow || (once && store.seen(hint.id)) || bubble != null || talking) return@launch
