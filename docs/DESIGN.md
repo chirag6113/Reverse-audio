@@ -40,7 +40,8 @@ A fluffy baby moth whose wings are storybook pages: cream body, amber eyes, cora
 - **Reactions** live in one list: `reactionTo` in `ui/foli/FoliGuide.kt`.
 
 ## Motion
-150–300 ms, only for feedback (sending, a memory pin) or navigation. Foli is the exception: it uses springs and moves all the time. Reduced motion is respected: Compose animations follow the system animator scale.
+150–300 ms, only for feedback (sending, a memory pin) or navigation. Foli and the buddies are the exception: they use springs and move all the time, but only their own patch of the screen is drawn again.
+Nothing may flash: a spinner waits 280 ms before it shows, content fades in, a face changes only while the eyes are shut, and growing text never makes the page scroll. The rules for new screens are at the end of `docs/AUDIT.md`. Reduced motion is respected: Compose animations follow the system animator scale.
 
 ## States, every screen
 Loading (a skeleton or spinner where content will appear), empty (says what to do next), error (says what happened and offers a retry), offline (shows saved content and says it is offline), success (a short snackbar).

@@ -34,6 +34,24 @@ animations off, account deletion. 0 janky frames in a 5-second sample with Foli 
 Not checked: turning Foli by physically tilting the phone, phones older than Android 13 (simpler 3D), TalkBack by ear,
 and a story played to its real ending (the ending reaction is only covered by a unit test).
 
+## Living companion (2026-12-24, branch `c.p.a.i/living-companion`)
+
+| Part | Where | State |
+|---|---|---|
+| Buddies: hatch, grow, talk, remember | `backend/lib/buddy/`, `android/.../ui/buddy/`, `android/art/buddies/` | Done. Decisions, API, tests and limits in `docs/COMPANION.md`. |
+| Admin for buddies | `backend/lib/buddy/admin.mjs`, `backend/admin/panel-buddy.js` | Done. |
+| Animation and screen audit | whole app | Done except for measuring the final build on the phone. Report and rules for new screens in `docs/AUDIT.md`. |
+| Portrait only | `AndroidManifest.xml` | Done. |
+
+Tests: 78 backend, 51 Android.
+
+**Before using it with the real data:** stop the server, copy `backend/data/kindred.db*`, start it again. It adds the
+buddy tables by itself. The new app needs the new server.
+
+**Still to do on the phone** (unlock it first): install the debug build, open Home, Buddy, a story chat during a reply and
+My stories, and after about 10 seconds on each read `adb shell dumpsys gfxinfo com.kindred.app`. Also time a cold start
+with `adb shell am start -W`. Write the numbers into `docs/AUDIT.md`, part E.
+
 ## Tested how
 
 - Backend: `npm test` in `backend/` (node:test, fake model servers).
