@@ -70,6 +70,7 @@ import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.TypingDots
 import com.kindred.app.ui.components.appear
 import com.kindred.app.ui.components.load
+import com.kindred.app.ui.components.shrinksSoftly
 import com.kindred.app.ui.foli.rememberMotionAllowed
 import com.kindred.app.ui.foli.rememberPhoneTilt
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -210,7 +211,7 @@ private fun Chat(buddy: Buddy, messages: List<BuddyMessage>, vm: BuddyChatViewMo
             if (messages.isEmpty() && vm.pending == null) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(OPENERS) { o -> SuggestionChip(onClick = { vm.send(o) }, label = { Text(o) }) }
             }
-            Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = if (typing) 10.dp else 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.shrinksSoftly().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = if (typing) 10.dp else 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it.take(400) }, placeholder = { Text("Say something…", maxLines = 1, overflow = TextOverflow.Ellipsis) }, maxLines = 4, shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = c.surfaceContainer, focusedContainerColor = c.surfaceContainer, unfocusedBorderColor = c.outlineVariant, focusedBorderColor = colors.main, cursorColor = colors.main),

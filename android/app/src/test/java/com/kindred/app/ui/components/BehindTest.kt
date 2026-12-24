@@ -28,4 +28,11 @@ class BehindTest {
         assertEquals(60, pushedUp(fromBottom = 60, taller = -300))   // both at once
         assertEquals(0, pushedUp(fromBottom = 0, taller = 0))
     }
+
+    @Test fun `a sent message gives its lines back softly, typing takes them at once`() {
+        assertEquals(45f, stillToGive(0f, 45), 0f)   // two lines sent, one left
+        assertEquals(60f, stillToGive(15f, 45), 0f)  // again, before the first was done
+        assertEquals(0f, stillToGive(20f, -45), 0f)  // a new line while shrinking: no gap above it
+        assertEquals(0f, stillToGive(0f, -45), 0f)
+    }
 }

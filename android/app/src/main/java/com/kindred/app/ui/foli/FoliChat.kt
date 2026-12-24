@@ -1,22 +1,21 @@
 package com.kindred.app.ui.foli
 
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +66,7 @@ import com.kindred.app.data.LiveStatus
 import com.kindred.app.ui.components.ChatColumn
 import com.kindred.app.ui.components.TypingDots
 import com.kindred.app.ui.components.appear
+import com.kindred.app.ui.components.shrinksSoftly
 import kotlinx.coroutines.launch
 
 private val QUESTIONS = listOf("pick" to "Pick a story for me", "next" to "What should I do next?", "how" to "How does this work?", "credits" to "How do credits work?")
@@ -109,7 +110,7 @@ fun FoliChat(vm: FoliViewModel, onAction: (FoliAction) -> Unit) {
                 items(QUESTIONS) { (kind, label) -> Question(label, enabled = !vm.waiting) { vm.askQuick(kind, label) } }
                 item { Question("Show me around", enabled = !vm.waiting) { leave { onAction(FoliAction("tour", "")) } } }
             }
-            Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.shrinksSoftly().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it.take(300) },

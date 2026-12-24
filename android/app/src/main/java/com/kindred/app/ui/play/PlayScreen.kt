@@ -70,8 +70,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
@@ -108,6 +108,7 @@ import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.TypingDots
 import com.kindred.app.ui.components.appear
 import com.kindred.app.ui.components.load
+import com.kindred.app.ui.components.shrinksSoftly
 import com.kindred.app.ui.components.softBottom
 import com.kindred.app.ui.foli.FoliEvent
 import com.kindred.app.ui.foli.FoliGuide
@@ -475,7 +476,7 @@ private fun Composer(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.shrinksSoftly(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (canRegenerate) {
                     IconButton(onClick = onRegenerate, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Get a different reply (1 credit)", tint = c.onSurfaceVariant) }
                 }

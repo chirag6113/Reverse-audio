@@ -1,6 +1,7 @@
 package com.kindred.app.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,11 +34,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kindred.app.ui.foli.rememberMotionAllowed
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * The conversation in all three chats (story, Foli, buddy).
@@ -140,6 +141,44 @@ private class SlideNode(var list: LazyListState, var on: Boolean) : Modifier.Nod
         }
     }
 }
+
+/**
+ * For the row with the text field under a chat. Sending a message of several lines empties the field, and the lines
+ * it no longer needs would let the whole conversation drop for one frame before it slides up. They are given back
+ * softly instead. Growing stays immediate: the field and the conversation then move together.
+ */
+@Composable
+fun Modifier.shrinksSoftly(): Modifier = then(ShrinkElement(rememberMotionAllowed()))
+
+private data class ShrinkElement(val on: Boolean) : ModifierNodeElement<ShrinkNode>() {
+    override fun create() = ShrinkNode(on)
+    override fun update(node: ShrinkNode) { node.on = on }
+}
+
+private class ShrinkNode(var on: Boolean) : Modifier.Node(), LayoutModifierNode {
+    private var extra by mutableFloatStateOf(0f) // room above the row that is still to be given back
+    private var height = -1
+    private var job: Job? = null
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val p = measurable.measure(constraints)
+        if (p.height != height) {
+            if (height >= 0 && on) Snapshot.withoutReadObservation { giveBack(stillToGive(extra, height - p.height)) }
+            height = p.height
+        }
+        val room = extra.roundToInt()
+        return layout(p.width, p.height + room) { p.place(0, room) }
+    }
+
+    private fun giveBack(px: Float) {
+        job?.cancel()
+        extra = px
+        if (px > 0f) job = coroutineScope.launch { animate(px, 0f, animationSpec = tween(240)) { now, _ -> extra = now } }
+    }
+}
+
+/** What is left to give back after the row became [smaller] (or taller, when negative) while [extra] was still open. */
+internal fun stillToGive(extra: Float, smaller: Int): Float = (extra + smaller).coerceAtLeast(0f)
 
 /**
  * How far a row was pushed up by its neighbours. [fromBottom] is how much further from the bottom edge it is now,
