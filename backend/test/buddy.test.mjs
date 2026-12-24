@@ -310,6 +310,21 @@ test("long talks are folded into a summary in the background", async (t) => {
 
 // ---------- each day ----------
 
+test("when the memory chosen for today was deleted, the buddy thinks of another one, or of none", async (t) => {
+  const s = await start(t);
+  const p = await player(s);
+  await p.call("GET", "/v1/buddy/today");
+  const { id } = p.row();
+  s.db.prepare("UPDATE buddy_memories SET created_at = ? WHERE companion_id = ?").run(LONG_AGO, id);
+  s.db.prepare("UPDATE buddy_daily SET activity_id = 'm-remember', kind = 'memory', content = ? WHERE companion_id = ? AND kind = 'story'").run(JSON.stringify({ memoryId: "gone" }), id);
+  const look = async () => (await p.call("GET", "/v1/buddy/today")).data.items.find((i) => i.kind === "memory");
+  const first = await look();
+  assert.ok(first.memory.title);
+  assert.equal((await look()).memory.id, first.memory.id); // and it stays with that one
+  s.db.prepare("DELETE FROM buddy_memories WHERE companion_id = ?").run(id);
+  assert.equal(await look(), undefined);
+});
+
 test("days follow the player's own clock", () => {
   const at = new Date("2026-12-23T20:00:00Z");
   assert.equal(localDay("Asia/Kolkata", at), "2026-12-24");

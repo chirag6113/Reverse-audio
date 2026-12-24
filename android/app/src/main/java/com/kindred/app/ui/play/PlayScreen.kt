@@ -108,6 +108,7 @@ import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.TypingDots
 import com.kindred.app.ui.components.appear
 import com.kindred.app.ui.components.load
+import com.kindred.app.ui.components.softBottom
 import com.kindred.app.ui.foli.FoliEvent
 import com.kindred.app.ui.foli.FoliGuide
 import com.kindred.app.ui.foli.LocalFoli
@@ -232,7 +233,11 @@ class PlayViewModel @Inject constructor(
     private suspend fun handle(e: ApiException, retryText: String?) {
         when (e.error) { "no_credits" -> foli.tell(FoliEvent.OutOfCredits); "crisis" -> foli.tell(FoliEvent.Hush) }
         when (e.error) {
-            "no_credits" -> _events.send(PlayEvent.OutOfCredits(e.credits))
+            "no_credits" -> {
+                // They may have been used on another phone: the number at the top has to agree.
+                (state as? Load.Ready)?.data?.let { now -> e.credits?.let { state = Load.Ready(now.copy(credits = it)) } }
+                _events.send(PlayEvent.OutOfCredits(e.credits))
+            }
             "crisis" -> _events.send(PlayEvent.Crisis(e.message ?: ""))
             "content" -> _events.send(PlayEvent.Error(e.message ?: "", null))
             else -> _events.send(PlayEvent.Error(e.message ?: "Something went wrong.", retryText))
@@ -450,7 +455,8 @@ private fun Composer(
             ) {
                 // On a small screen or with large text the ideas scroll by themselves, so the story above keeps its room.
                 val most = (LocalConfiguration.current.screenHeightDp * 0.36f).dp
-                Column(Modifier.padding(bottom = 8.dp).heightIn(max = most).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val scroll = rememberScrollState()
+                Column(Modifier.padding(bottom = 8.dp).heightIn(max = most).softBottom(20.dp) { scroll.canScrollForward }.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("SAY SOMETHING", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
                     suggestions.forEach { s ->
                         Surface(

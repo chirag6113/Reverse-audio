@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,7 @@ import com.kindred.app.ui.components.Load
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.TypingDots
 import com.kindred.app.ui.components.load
+import com.kindred.app.ui.components.softTop
 import com.kindred.app.ui.foli.rememberMotionAllowed
 import com.kindred.app.ui.theme.SceneStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -129,7 +132,8 @@ private fun Moment(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: Today
             if (vm.gained != null) { vm.sounds.play(Sound.Twinkle, 0.5f); vm.sounds.call(buddy.egg.id, Call.Giggle, buddy.stage.number); sparks.burst(Offset(0.5f, 0.4f), 26, 1.2f) }
         } else { puppet.speak(item.text); vm.sounds.call(buddy.egg.id, Call.Chirp, buddy.stage.number) }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().softTop(20.dp) { scroll.value > 0 }.verticalScroll(scroll).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(contentAlignment = Alignment.Center) {
             BuddySprite(buddy.egg.id, buddy.stage.number, 200.dp, puppet = puppet, glow = colors.glow, motion = motion)
             BuddyParticles(colors, sparks, Modifier.heightIn(min = 200.dp).fillMaxWidth().matchParentSize(), drifting = 3)
@@ -159,8 +163,14 @@ private fun Moment(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: Today
                 if (item.done) { item.answer?.let { Chosen(it, colors) }; SpeechBubble(item.result.orEmpty(), tail = false) } else {
                     item.options.forEach { Option(it, enabled = !vm.sending) { vm.finish(it) } }
                     var own by rememberSaveable { mutableStateOf("") }
-                    OutlinedTextField(own, { own = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Or say it your way") }, enabled = !vm.sending, maxLines = 4, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
-                    if (own.isNotBlank() && !vm.sending) BuddyButton("Tell ${buddy.name}", colors, { vm.finish(own.trim()) }, Modifier.fillMaxWidth())
+                    fun tell() { if (own.isNotBlank() && !vm.sending) vm.finish(own.trim()) }
+                    OutlinedTextField(
+                        own, { own = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Or say it your way") }, enabled = !vm.sending, maxLines = 4,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { tell() }),
+                    )
+                    // The button comes up above the keyboard with the first letter; otherwise nobody knows how to send it.
+                    LaunchedEffect(own.isNotBlank(), scroll.maxValue) { if (own.isNotBlank()) scroll.animateScrollTo(scroll.maxValue) }
+                    if (own.isNotBlank() && !vm.sending) BuddyButton("Tell ${buddy.name}", colors, ::tell, Modifier.fillMaxWidth())
                 }
             }
         }

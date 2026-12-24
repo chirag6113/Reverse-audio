@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -274,6 +275,16 @@ fun Modifier.softTop(height: Dp, on: () -> Boolean = { true }): Modifier = graph
 }.drawWithContent {
     drawContent()
     if (on()) drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.1f), 1f to Color.Black, endY = height.toPx()), size = Size(size.width, height.toPx()), blendMode = BlendMode.DstIn)
+}
+
+/** The same at the bottom: more is waiting below. */
+fun Modifier.softBottom(height: Dp, on: () -> Boolean = { true }): Modifier = graphicsLayer {
+    clip = true
+    compositingStrategy = if (on()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithContent {
+    drawContent()
+    val h = height.toPx()
+    if (on()) drawRect(Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Black.copy(alpha = 0.6f), 1f to Color.Transparent, startY = size.height - h, endY = size.height), Offset(0f, size.height - h), Size(size.width, h), blendMode = BlendMode.DstIn)
 }
 
 /** White clock and battery while a dark picture lies under them ([on]); otherwise what the theme needs. */

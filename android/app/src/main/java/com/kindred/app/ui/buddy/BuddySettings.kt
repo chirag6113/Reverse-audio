@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.kindred.app.data.Buddy
@@ -56,7 +58,8 @@ fun BuddySettings(buddy: Buddy, vm: BuddyViewModel, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 name, { name = it.take(20); renaming = true }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true, isError = renaming && vm.problem != null,
-                supportingText = { Text(if (renaming && vm.problem != null) vm.problem!! else "It will answer to the new name right away.") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                supportingText = { Text(if (renaming && vm.problem != null) vm.problem!! else "It will answer to the new name right away.") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank() && name.trim() != buddy.name) vm.rename(name.trim()) { renaming = false }; defaultKeyboardAction(ImeAction.Done) }),
             )
             if (name.isNotBlank() && name.trim() != buddy.name) BuddyButton("Save name", colors, { vm.rename(name.trim()) { renaming = false } }, Modifier.fillMaxWidth(), busy = vm.busy)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))

@@ -106,7 +106,11 @@ class BuddyRepository @Inject constructor(
 
     suspend fun memories() = api.memories()
     suspend fun favorite(id: String, on: Boolean) = api.favorite(id, on)
-    suspend fun forget(id: String) = api.forget(id)
+    suspend fun forget(id: String) {
+        api.forget(id)
+        // It was the one to look back at today: the server has picked another.
+        if (_today.value?.items?.any { it.memory?.id == id && !it.done } == true) try { refreshToday() } catch (_: ApiException) { _today.value = null }
+    }
 
     // ----- talking -----
 

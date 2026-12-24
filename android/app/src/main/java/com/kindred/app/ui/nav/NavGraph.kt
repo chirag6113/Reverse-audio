@@ -1,6 +1,8 @@
 package com.kindred.app.ui.nav
 
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -121,10 +123,15 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 @Composable
 fun KindredApp(openBuddy: Boolean = false, onOpened: () -> Unit = {}, root: RootViewModel = hiltViewModel()) {
     val signedIn by root.signedIn.collectAsState()
-    when (signedIn) {
-        null -> LoadingState()
-        false -> OnboardingScreen(onFinished = {})
-        true -> CompositionLocalProvider(LocalBuddySounds provides root.sounds) { MainNav(openBuddy, onOpened, onSignedOut = root::signOut) }
+    AnimatedContent(
+        signedIn, label = "signed in",
+        transitionSpec = { if (initialState == null) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(260, delayMillis = 120)) togetherWith fadeOut(tween(120)) },
+    ) { who ->
+        when (who) {
+            null -> LoadingState()
+            false -> OnboardingScreen(onFinished = {})
+            true -> CompositionLocalProvider(LocalBuddySounds provides root.sounds) { MainNav(openBuddy, onOpened, onSignedOut = root::signOut) }
+        }
     }
 }
 

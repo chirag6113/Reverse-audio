@@ -15,6 +15,9 @@ const MIN_GAME_MS = 6_000;
 
 const roll = (...parts) => createHash("sha256").update(parts.join("|")).digest().readUInt32BE(0);
 
+const oldMemory = (db, c) => db.prepare("SELECT * FROM buddy_memories WHERE companion_id = ? AND created_at < ? ORDER BY recalled, importance DESC, RANDOM() LIMIT 1").get(c.id, new Date(Date.now() - 20 * 36e5).toISOString());
+const memoryOf = (db, c, own) => own.memoryId ? db.prepare("SELECT id, title, text, kind, created_at FROM buddy_memories WHERE id = ? AND companion_id = ?").get(own.memoryId, c.id) : null;
+
 /** Today's set: a question, a game, and either a small story or a memory. Chosen once, the same on every phone. */
 export function today(db, c, user) {
   const day = localDay(c.tz);
@@ -29,7 +32,7 @@ export function today(db, c, user) {
         const from = fresh.length ? fresh : all;
         return from.length ? from[roll(c.id, day, kind) % from.length] : null;
       };
-      const old = db.prepare("SELECT * FROM buddy_memories WHERE companion_id = ? AND created_at < ? ORDER BY recalled, importance DESC, RANDOM() LIMIT 1").get(c.id, new Date(Date.now() - 20 * 36e5).toISOString());
+      const old = oldMemory(db, c);
       const useMemory = old && roll(c.id, day, "which") % 3 === 0;
       const add = db.prepare("INSERT OR IGNORE INTO buddy_daily (companion_id, day, activity_id, kind, content) VALUES (?,?,?,?,?)");
       for (const a of [pick("question"), useMemory ? pick("memory") : pick("story"), pick("game")]) {
@@ -38,13 +41,19 @@ export function today(db, c, user) {
     });
     rows = load();
   }
+  // The player may have deleted the very memory chosen for today: then the buddy thinks of another one, or of none.
+  for (const r of rows) {
+    if (r.kind !== "memory" || r.done_at || memoryOf(db, c, parse(r.content, {}))) continue;
+    const other = oldMemory(db, c);
+    if (other) { r.content = JSON.stringify({ memoryId: other.id }); save(db, r, { memoryId: other.id }); } else r.title = null;
+  }
   return { day, resetsAt: nextLocalDay(c.tz), items: rows.filter((r) => r.title !== null).map((r) => itemDto(db, c, user, r)) };
 }
 
 function itemDto(db, c, user, r) {
   const a = db.prepare("SELECT * FROM buddy_activities WHERE id = ?").get(r.activity_id);
   const base = parse(a.content, {}), own = parse(r.content, {});
-  const memory = own.memoryId ? db.prepare("SELECT id, title, text, kind, created_at FROM buddy_memories WHERE id = ? AND companion_id = ?").get(own.memoryId, c.id) : null;
+  const memory = memoryOf(db, c, own);
   return {
     id: r.activity_id, kind: r.kind, title: a.title, done: Boolean(r.done_at),
     text: r.kind === "story" ? own.opening ?? "" : fill(a.text, { name: user.first_name, buddy: c.name }),
