@@ -32,6 +32,9 @@ const ASSETS = {
   "/admin/panel.js": ["panel.js", "text/javascript; charset=utf-8"],
   "/admin/panel-buddy.js": ["panel-buddy.js", "text/javascript; charset=utf-8"],
   "/admin/panel.css": ["panel.css", "text/css; charset=utf-8"],
+  "/admin/icon.png": ["icon.png", "image/png"],
+  "/admin/foli-wave.webp": ["foli-wave.webp", "image/webp"],
+  "/admin/foli-sleep.webp": ["foli-sleep.webp", "image/webp"],
 };
 
 function json(res, status, body, extra = {}) {
@@ -229,6 +232,18 @@ function cleanSettings(b) {
 export function createAdminRoutes(db, cfg, options = {}) {
   const auth = new AdminAuth(cfg.dataDir, options);
 
+  const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  /** One row per UTC day, oldest first, also for days on which nothing happened. */
+  function lastDays(count) {
+    const from = daysAgo(count - 1);
+    const by = (sql) => new Map(db.prepare(sql).all(from).map((r) => [r.day, r]));
+    const played = by(`SELECT substr(t.created_at, 1, 10) day, COUNT(*) replies, COUNT(DISTINCT p.user_id) players
+      FROM turns t JOIN playthroughs p ON p.id = t.playthrough_id WHERE t.user_text IS NOT NULL AND t.created_at >= ? GROUP BY day`);
+    const joined = by("SELECT substr(created_at, 1, 10) day, COUNT(*) n FROM users WHERE created_at >= ? GROUP BY day");
+    return Array.from({ length: count }, (_, i) => daysAgo(count - 1 - i))
+      .map((day) => ({ day, replies: played.get(day)?.replies ?? 0, players: played.get(day)?.players ?? 0, joined: joined.get(day)?.n ?? 0 }));
+  }
+
   const api = {
     "GET /admin/api/overview": () => {
       const day = new Date().toISOString().slice(0, 10);
@@ -246,6 +261,14 @@ export function createAdminRoutes(db, cfg, options = {}) {
         aiAvgMsToday: Math.round(calls.ms ?? 0),
         publishedStories: one("SELECT COUNT(*) FROM stories WHERE status = 'published'"),
         draftStories: one("SELECT COUNT(*) FROM stories WHERE status = 'draft'"),
+        days: lastDays(14),
+        topStories: db.prepare(`SELECT s.id, s.title, s.cover, COUNT(t.id) replies, COUNT(DISTINCT p.user_id) players
+          FROM turns t JOIN playthroughs p ON p.id = t.playthrough_id JOIN stories s ON s.id = p.story_id
+          WHERE t.user_text IS NOT NULL AND t.created_at >= ? GROUP BY s.id ORDER BY replies DESC, s.title LIMIT 5`).all(daysAgo(6)),
+        latestReports: db.prepare(`SELECT r.id, r.reason, r.content, r.created_at createdAt, s.title storyTitle FROM reports r
+          LEFT JOIN stories s ON s.id = r.story_id WHERE r.status = 'open' ORDER BY r.created_at DESC LIMIT 3`).all(),
+        eggs: one("SELECT COUNT(*) FROM companions WHERE status = 'egg'"),
+        buddies: one("SELECT COUNT(*) FROM companions WHERE status = 'active'"),
       };
     },
 
@@ -436,7 +459,7 @@ export function createAdminRoutes(db, cfg, options = {}) {
         return true;
       }
       if (req.method === "GET" && pathname === "/admin/api/me") {
-        json(res, 200, { username });
+        json(res, 200, { username, openReports: db.prepare("SELECT COUNT(*) n FROM reports WHERE status = 'open'").get().n });
         return true;
       }
       for (const r of compiled) {

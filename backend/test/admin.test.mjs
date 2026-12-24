@@ -120,6 +120,12 @@ test("reports, overview, AI usage and story analytics reflect real activity", as
   assert.equal(o.turnsToday, 1);
   assert.equal(o.creditsSpentToday, 1);
   assert.equal(o.openReports, 1);
+  assert.equal(o.days.length, 14);
+  assert.deepEqual(o.days.at(-1), { day: new Date().toISOString().slice(0, 10), replies: 1, players: 1, joined: 1 });
+  assert.deepEqual(o.days[0], { day: new Date(Date.now() - 13 * 864e5).toISOString().slice(0, 10), replies: 0, players: 0, joined: 0 }, "a day without players is there too");
+  assert.deepEqual(o.topStories, [{ id: "prince-and-the-flower-girl", title: "The Prince and the Flower Girl", cover: "/media/characters/adrian.jpg", replies: 1, players: 1 }]);
+  assert.equal(o.latestReports[0].reason, "confusing");
+  assert.equal(o.latestReports[0].storyTitle, "The Prince and the Flower Girl");
 
   const reports = (await call("/admin/api/reports?status=open", { cookie })).data.reports;
   assert.match(reports[0].content, /Prince Adrian/);

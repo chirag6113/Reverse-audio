@@ -40,6 +40,9 @@ const ICONS = {
   play: "M8 5v14l11-7z",
   chat: "M4 5h16v11H9l-5 4z",
   inbox: "M3 13l3-8h12l3 8v6H3z M3 13h5l1 2h6l1-2h5",
+  covers: "M4 4h6v7H4z M14 4h6v7h-6z M4 14h6v6H4z M14 14h6v6h-6z",
+  list: "M8 6h13 M8 12h13 M8 18h13 M3.5 6h.01 M3.5 12h.01 M3.5 18h.01",
+  menu: "M4 7h16 M4 12h16 M4 17h16",
 };
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -53,6 +56,7 @@ const n = (v) => fmt.format(Number(v) || 0);
 const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—");
 const day = (iso) => (iso ? new Date(iso + (iso.length === 10 ? "T00:00:00Z" : "")).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—");
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const some = (v, one, many = `${one}s`) => `${n(v)} ${Number(v) === 1 ? one : many}`;
 function ageFrom(birth) {
   if (!birth) return "—";
   const b = new Date(birth + "T00:00:00Z"), t = new Date();
@@ -109,11 +113,14 @@ function confirmBox({ title, body, ok = "Confirm", danger = false }) {
 // ---------------------------------------------------------------- state & routing
 const state = { user: null, openReports: 0, dirty: false };
 
-const ROUTES = [
-  ["overview", "Overview"], ["stories", "Stories"], ["categories", "Categories"], ["users", "Users"],
-  ["companions", "Companions"],
-  ["reports", "Reports"], ["analytics", "Story analytics"], ["ai", "AI usage"], ["settings", "Settings"],
+const MENU = [
+  ["", [["overview", "Overview"]]],
+  ["What players see", [["stories", "Stories"], ["categories", "Categories"], ["companions", "Companions"]]],
+  ["Players", [["users", "Players"], ["reports", "Reports"]]],
+  ["How it's going", [["analytics", "Story analytics"], ["ai", "AI usage"]]],
+  ["Server", [["settings", "Settings"]]],
 ];
+const ROUTES = MENU.flatMap(([, items]) => items);
 
 function currentRoute() {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -136,7 +143,7 @@ window.addEventListener("beforeunload", (e) => { if (state.dirty) e.preventDefau
 async function boot() {
   try {
     const me = await fetch("/admin/api/me", { credentials: "same-origin" });
-    if (me.ok) { state.user = (await me.json()).username; route(); }
+    if (me.ok) { const m = await me.json(); state.user = m.username; state.openReports = m.openReports; route(); }
     else renderLogin();
   } catch {
     fill(app, h("p", { class: "boot" }, "Can't reach the Kindred server. Start it and reload this page."));
@@ -163,28 +170,31 @@ function renderLogin(message) {
       } finally { submit.disabled = false; }
     },
   },
-  h("div", { class: "brand" }, h("div", { class: "mark" }, "K"), h("div", {}, h("b", {}, "Kindred"), h("small", {}, "Admin"))),
-  h("h1", {}, "Sign in"),
-  h("p", {}, "Use the admin account created with setup-admin."),
+  h("img", { class: "foli", src: "/admin/foli-wave.webp", alt: "" }),
+  h("h1", {}, "Kindred admin"),
+  h("p", {}, "Sign in with the account made by setup-admin."),
   err,
   h("div", { class: "field" }, h("label", {}, "Username", user)),
   h("div", { class: "field" }, h("label", {}, "Password", pass)),
   submit);
-  fill(app, h("div", { class: "login" }, form));
+  const art = h("div", { class: "art", "aria-hidden": "true" }, ["vivienne", "caelum", "juno"].map((who) => h("img", { src: `/media/characters/${who}.jpg`, alt: "" })));
+  fill(app, h("div", { class: "login" }, art, form));
   user.focus();
 }
 
 // ---------------------------------------------------------------- shell
 function shell(content) {
   const { name } = currentRoute();
-  const nav = h("nav", { class: "nav", "aria-label": "Sections" }, ROUTES.map(([id, label]) =>
-    h("a", { href: `#/${id}`, class: name === id ? "active" : null, "aria-current": name === id ? "page" : null },
-      icon(id), label, id === "reports" && state.openReports ? h("span", { class: "count" }, n(state.openReports)) : null)));
+  const nav = h("nav", { class: "nav", id: "menu", "aria-label": "Sections" }, MENU.map(([group, items]) => [
+    group ? h("h2", {}, group) : null,
+    items.map(([id, label]) => h("a", { href: `#/${id}`, class: name === id ? "active" : null, "aria-current": name === id ? "page" : null },
+      icon(id), label, id === "reports" && state.openReports ? h("span", { class: "count" }, n(state.openReports)) : null))]));
+  const menu = h("button", { class: "btn small menu", type: "button", "aria-expanded": "false", "aria-controls": "menu",
+    onclick: () => { const open = side.classList.toggle("open"); menu.setAttribute("aria-expanded", String(open)); } }, icon("menu"), "Menu");
   const side = h("aside", { class: "side" },
-    h("div", { class: "brand" }, h("div", { class: "mark" }, "K"), h("div", {}, h("b", {}, "Kindred"), h("small", {}, "Admin panel"))),
-    nav,
-    h("div", { class: "spacer" }),
-    h("div", { class: "who" }, h("span", {}, "Signed in as ", h("b", {}, state.user)),
+    h("a", { class: "brand", href: "#/overview" }, h("img", { src: "/admin/icon.png", alt: "" }), h("div", {}, h("b", {}, "Kindred"), h("small", {}, "Admin panel"))),
+    menu, nav,
+    h("div", { class: "who" }, h("span", {}, "Signed in as", h("b", {}, state.user)),
       h("button", {
         class: "btn small", type: "button",
         onclick: async () => {
@@ -224,7 +234,7 @@ async function route() {
 
 async function refreshReportCount() {
   try {
-    const o = await api("GET", "/admin/api/overview");
+    const o = await api("GET", "/admin/api/me");
     state.openReports = o.openReports;
     const link = document.querySelector('.nav a[href="#/reports"]');
     if (link) {
@@ -270,26 +280,91 @@ function img(src, cls = "thumb") {
 }
 
 // ---------------------------------------------------------------- overview
+const shortDay = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** The steps of the scale: whole, round numbers, at most four above zero, the last one at or above `max`. */
+function scaleSteps(max) {
+  let step = 1;
+  while (max / step > 4) step = [2, 5, 10].map((m) => m * 10 ** Math.floor(Math.log10(step))).find((x) => x > step);
+  return Array.from({ length: Math.max(1, Math.ceil(max / step)) + 1 }, (_, i) => i * step);
+}
+
+/** One column per day. The same columns stay when another number is chosen, so they grow and shrink instead of jumping. */
+function dayChart(days) {
+  const scale = h("div", { class: "scale", "aria-hidden": "true" }), rules = h("div", {}), none = h("div", { class: "none", hidden: true });
+  const tip = h("div", { class: "tip", hidden: true });
+  const cols = days.map(() => h("i"));
+  let now = null;
+  const point = (i) => {
+    const v = days[i][now.key], cell = cols[i].parentNode, w = plot.clientWidth;
+    fill(tip, h("b", {}, some(v, now.one, now.many)), i === days.length - 1 ? "Today so far" : shortDay(days[i].day));
+    tip.hidden = false;
+    const half = tip.offsetWidth / 2;
+    tip.style.left = `${Math.min(Math.max(cell.offsetLeft + cell.offsetWidth / 2, half), w - half)}px`;
+    tip.style.bottom = `min(calc(${cols[i].style.height} + 8px), calc(100% - 28px))`;
+  };
+  const plot = h("div", { class: "plot", role: "img", onpointerleave: () => { tip.hidden = true; } }, rules,
+    days.map((_, i) => h("div", { class: "day", onpointerenter: () => point(i) }, cols[i])), none, tip);
+  const el = h("div", { class: "chart" }, scale, plot,
+    h("div", { class: "days", "aria-hidden": "true" }, days.map((d, i) => h("span", {}, i === 0 || d.day.endsWith("-01") ? shortDay(d.day) : Number(d.day.slice(8))))));
+  return { el, show(metric) {
+    now = metric; tip.hidden = true;
+    const values = days.map((d) => d[metric.key]), max = Math.max(...values), steps = scaleSteps(max), top = steps.at(-1);
+    const at = (v) => `${(v / top) * 100}%`;
+    const mark = (tag, cls, v, ...kids) => { const m = h(tag, { class: cls }, ...kids); m.style.bottom = at(v); return m; };
+    fill(scale, h("span", { class: "widest" }, n(top)), steps.map((v) => mark("span", null, v, n(v))));
+    fill(rules, steps.slice(1).map((v) => mark("div", "rule", v)));
+    cols.forEach((c, i) => { c.style.height = at(values[i]); });
+    none.hidden = max > 0; none.textContent = `No ${metric.many} in these ${days.length} days yet.`;
+    plot.setAttribute("aria-label", `${metric.label} per day for the last ${days.length} days. Highest: ${n(max)}. Today: ${n(values.at(-1))}. Choose “Table” for every number.`);
+  } };
+}
+
 async function viewOverview() {
   const o = await api("GET", "/admin/api/overview");
   state.openReports = o.openReports;
-  const stat = (label, value, hint, href, alert, ico) =>
-    h(href ? "a" : "div", { class: `stat${alert ? " alert" : ""}`, href }, ico ? h("span", { class: "ico" }, icon(ico)) : null,
-      h("div", { class: "label" }, label), h("div", { class: "value" }, value), hint ? h("div", { class: "hint" }, hint) : null);
-  const attention = [];
-  if (o.openReports) attention.push(h("div", { class: "notice warn" }, h("span", {}, h("b", {}, `${n(o.openReports)} open report${o.openReports === 1 ? "" : "s"}. `), "Players flagged AI replies. ", h("a", { href: "#/reports" }, "Review them"))));
-  if (o.aiFailuresToday) attention.push(h("div", { class: "notice warn" }, h("span", {}, h("b", {}, `${n(o.aiFailuresToday)} failed AI call${o.aiFailuresToday === 1 ? "" : "s"} today. `), "Players weren't charged for these. ", h("a", { href: "#/ai" }, "See errors"))));
+  const yesterday = o.days.at(-2);
+  const stat = (label, value, hint, ico, href) => h(href ? "a" : "div", { class: "stat", href }, icon(ico), h("div", { class: "label" }, label), h("div", { class: "value" }, value), h("div", { class: "hint" }, hint));
+  const facts = (rows) => h("dl", { class: "facts" }, rows.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v))));
+  const head = (title, sub, extra) => h("div", { class: "card-head" }, h("div", {}, h("h2", {}, title), h("p", {}, sub)), extra);
+
+  // The chart, or the same numbers as a table.
+  const METRICS = [
+    { key: "replies", label: "Replies", one: "reply", many: "replies" }, { key: "players", label: "Players", one: "player", many: "players" },
+    { key: "joined", label: "New players", one: "new player", many: "new players" }];
+  const chart = dayChart(o.days), tabs = h("div", { class: "tabs", role: "group", "aria-label": "What to show" }), body = h("div", { class: "dash-body" });
+  let shown = METRICS[0], table = false;
+  function draw() {
+    fill(tabs, METRICS.map((m) => h("button", { type: "button", class: !table && shown === m ? "on" : null, "aria-pressed": String(!table && shown === m), onclick: () => { shown = m; table = false; draw(); } }, m.label)),
+      h("button", { type: "button", class: table ? "on" : null, "aria-pressed": String(table), onclick: () => { table = true; draw(); } }, "Table"));
+    if (table) {
+      fill(body, dataTable({ rows: o.days.slice().reverse(), empty: "", columns: [{ label: "Day", cell: (d) => day(d.day) }, ...METRICS.map((m) => ({ label: m.label, num: true, cell: (d) => n(d[m.key]) }))] }));
+    } else { if (!chart.el.isConnected) fill(body, chart.el); chart.show(shown); }
+  }
+  draw();
+
   return h("div", {},
-    header("Overview", `Today, ${new Date().toLocaleDateString(undefined, { dateStyle: "full" })} (counts reset at midnight UTC)`),
-    attention,
+    header("Overview", `${new Date().toLocaleDateString(undefined, { dateStyle: "full" })}. “Today” starts at midnight UTC.`, h("a", { class: "btn primary", href: "#/stories/new" }, "New story")),
+    o.openReports ? h("div", { class: "notice warn" }, icon("reports"), h("span", {}, h("b", {}, some(o.openReports, "open report")), " waiting. Players flagged these AI replies."), h("a", { class: "btn small", href: "#/reports" }, "Review")) : null,
+    o.aiFailuresToday ? h("div", { class: "notice warn" }, icon("alert"), h("span", {}, h("b", {}, some(o.aiFailuresToday, "failed AI call")), " today. Players weren't charged for them."), h("a", { class: "btn small", href: "#/ai" }, "See errors")) : null,
     h("div", { class: "stats" },
-      stat("Open reports", n(o.openReports), "Waiting for review", "#/reports", o.openReports > 0, "reports"),
-      stat("Players", n(o.users), `${n(o.activeToday)} active today`, "#/users", false, "users"),
-      stat("Stories started today", n(o.storiesStartedToday), "Starting is free", null, false, "play"),
-      stat("Replies today", n(o.turnsToday), `${n(o.creditsSpentToday)} credit${o.creditsSpentToday === 1 ? "" : "s"} spent`, null, false, "chat"),
-      stat("AI failures today", n(o.aiFailuresToday), `${n(o.aiFallbacksToday)} answered by the fallback`, "#/ai", o.aiFailuresToday > 0, "alert"),
-      stat("Average reply time", o.aiAvgMsToday ? `${(o.aiAvgMsToday / 1000).toFixed(1)} s` : "—", "Today, story replies", "#/ai", false, "clock"),
-      stat("Published stories", n(o.publishedStories), `${n(o.draftStories)} drafts`, "#/stories", false, "stories")));
+      stat("Active players today", n(o.activeToday), `of ${some(o.users, "player")}`, "users", "#/users"),
+      stat("Replies today", n(o.turnsToday), `${n(yesterday.replies)} yesterday`, "chat"),
+      stat("Stories started today", n(o.storiesStartedToday), "Starting is free", "play", "#/analytics"),
+      stat("Average reply time", o.aiAvgMsToday ? [(o.aiAvgMsToday / 1000).toFixed(1), h("small", {}, " s")] : "—", o.aiAvgMsToday ? "Story replies today" : "No replies yet today", "clock", "#/ai")),
+    h("div", { class: "dash" },
+      h("section", { class: "card" }, head("Last 14 days", "What players did, day by day", tabs), body),
+      h("section", { class: "card" }, head("Most played", "By replies, last 7 days", h("a", { href: "#/analytics" }, "All stories")),
+        o.topStories.length ? h("ol", { class: "rank" }, o.topStories.map((s) => h("li", {}, h("a", { href: `#/stories/${s.id}` }, img(s.cover), h("div", {}, h("b", {}, s.title), h("span", {}, some(s.players, "player"))), h("div", { class: "n" }, n(s.replies))))))
+          : h("p", { class: "muted" }, "Nobody has played in the last 7 days."))),
+    h("div", { class: "dash three" },
+      h("section", { class: "card" }, head("Reports", "The newest open ones", o.openReports ? h("a", { href: "#/reports" }, "Review") : null),
+        o.latestReports.length ? o.latestReports.map((r) => h("div", { class: "report" }, h("span", { class: "pill open" }, REASONS[r.reason] ?? r.reason), h("p", { class: "quote" }, r.content || "—"), h("span", { class: "small muted" }, `${r.storyTitle ?? "Deleted story"}, ${when(r.createdAt)}`)))
+          : h("div", { class: "calm" }, h("img", { src: "/admin/foli-sleep.webp", alt: "" }), h("div", {}, h("b", {}, "All clear"), "No open reports. Foli can nap."))),
+      h("section", { class: "card" }, head("AI today", "Story replies", h("a", { href: "#/ai" }, "AI usage")),
+        facts([["Replies written", n(o.turnsToday)], ["Failed tries", n(o.aiFailuresToday)], ["Answered by the fallback", n(o.aiFallbacksToday)], ["Credits spent", n(o.creditsSpentToday)]])),
+      h("section", { class: "card" }, head("In the app", "Stories and companions", h("a", { href: "#/companions" }, "Companions")),
+        facts([["Published stories", n(o.publishedStories)], ["Drafts", n(o.draftStories)], ["Hatched buddies", n(o.buddies)], ["Eggs being warmed", n(o.eggs)]]))));
 }
 
 // ---------------------------------------------------------------- stories list
@@ -297,7 +372,10 @@ async function viewStories() {
   const [{ stories }, { categories }] = await Promise.all([api("GET", "/admin/api/stories"), api("GET", "/admin/api/categories")]);
   const q = h("input", { type: "search", class: "search", placeholder: "Search title or character", "aria-label": "Search stories" });
   const cat = h("select", { "aria-label": "Category" }, h("option", { value: "" }, "All categories"), categories.map((c) => h("option", { value: c.id }, c.name)));
-  let status = "all";
+  const order = h("select", { "aria-label": "Order" }, [["updatedAt", "Changed last"], ["plays", "Most played"], ["title", "Title A to Z"]].map(([v, l]) => h("option", { value: v }, l)));
+  let status = "all", view = "covers";
+  try { view = localStorage.getItem("kindred.stories") === "list" ? "list" : "covers"; } catch { /* storage can be switched off */ }
+  const views = h("div", { class: "tabs icons", role: "group", "aria-label": "Show as" });
   const tabs = h("div", { class: "tabs", role: "group", "aria-label": "Status" });
   const holder = h("div", {});
 
@@ -312,20 +390,43 @@ async function viewStories() {
     try {
       const r = await api("PUT", `/admin/api/stories/${s.id}`, { ...s, status: next });
       Object.assign(s, r.story);
-      toast(`${r.story.title} is now ${r.story.status}.`);
+      toast(`${r.story.title} is ${r.story.status === "published" ? "published" : "a draft again"}.`);
       draw();
     } catch (e) { toast(e.message, "err"); }
+  }
+
+  function coverCard(s) {
+    const live = s.status === "published";
+    return h("article", { class: `cover-card ${s.status}` },
+      h("div", { class: "pic" }, s.cover || s.roles[0]?.aiImage ? h("img", { src: s.cover || s.roles[0].aiImage, alt: "", loading: "lazy" }) : null,
+        h("div", { class: "marks" }, live ? null : h("span", { class: "pill" }, "Draft"), s.featured ? h("span", { class: "pill flag" }, "Featured") : null,
+          s.mature ? h("span", { class: "pill flag" }, "18+") : null, s.premium ? h("span", { class: "pill flag" }, "Premium") : null)),
+      h("div", { class: "body" }, h("a", { href: `#/stories/${s.id}` }, s.title), h("span", {}, s.roles.map((r) => r.aiName).join(", ")), h("span", {}, s.categoryName)),
+      h("div", { class: "foot" }, some(s.plays, "play"), h("button", { class: "btn small", type: "button", "aria-label": `${live ? "Unpublish" : "Publish"} ${s.title}`, onclick: () => setStatus(s, live ? "draft" : "published") }, live ? "Unpublish" : "Publish")));
   }
 
   function draw() {
     fill(tabs, ...[["all", "All"], ["published", "Published"], ["draft", "Drafts"]].map(([id, label]) =>
       h("button", { type: "button", class: status === id ? "on" : null, "aria-pressed": String(status === id), onclick: () => { status = id; draw(); } },
-        `${label} ${id === "all" ? stories.length : stories.filter((s) => s.status === id).length}`)));
+        label, h("small", {}, id === "all" ? stories.length : stories.filter((s) => s.status === id).length))));
+    fill(views, [["covers", "Covers"], ["list", "List"]].map(([id, label]) => h("button", { type: "button", class: view === id ? "on" : null, "aria-pressed": String(view === id), "aria-label": label, title: label, onclick: () => {
+      view = id;
+      try { localStorage.setItem("kindred.stories", id); } catch { /* fine, it's only a preference */ }
+      draw();
+    } }, icon(id))));
+    order.hidden = view === "list"; // the list sorts by its own headings
     const term = q.value.trim().toLowerCase();
     const rows = stories.filter((s) => (status === "all" || s.status === status) && (!cat.value || s.categoryId === cat.value) &&
       (!term || s.title.toLowerCase().includes(term) || s.roles.some((r) => r.aiName.toLowerCase().includes(term))));
+    const empty = stories.length ? "No stories match these filters." : "No stories yet. Create the first one.";
+    if (view === "covers") {
+      const by = order.value;
+      rows.sort((a, b) => (by === "plays" ? b.plays - a.plays : by === "title" ? a.title.localeCompare(b.title) : b.updatedAt.localeCompare(a.updatedAt)));
+      fill(holder, rows.length ? h("div", { class: "covers" }, rows.map(coverCard)) : h("div", { class: "card empty" }, icon("inbox"), empty));
+      return;
+    }
     fill(holder, dataTable({
-      rows, empty: stories.length ? "No stories match these filters." : "No stories yet. Create the first one.",
+      rows, empty,
       onRow: (s) => { location.hash = `#/stories/${s.id}`; },
       initialSort: { i: 5, dir: -1 },
       columns: [
@@ -342,10 +443,11 @@ async function viewStories() {
   }
   q.addEventListener("input", draw);
   cat.addEventListener("change", draw);
+  order.addEventListener("change", draw);
   draw();
   return h("div", {},
-    header("Stories", "Everything players can read. Drafts are only visible here.", h("a", { class: "btn primary", href: "#/stories/new" }, "+ New story")),
-    h("div", { class: "toolbar" }, q, cat, h("div", { class: "grow" }), tabs),
+    header("Stories", "Everything players can read. Drafts are only visible here.", h("a", { class: "btn primary", href: "#/stories/new" }, "New story")),
+    h("div", { class: "toolbar" }, q, cat, order, h("div", { class: "grow" }), tabs, views),
     holder);
 }
 
@@ -639,7 +741,7 @@ async function viewUsers() {
   let t;
   search.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { q = search.value.trim(); page = 1; load(); }, 300); });
   load();
-  return h("div", {}, header("Users", "Players who finished onboarding. Dates of birth are never shown — only age."), h("div", { class: "toolbar" }, search), holder);
+  return h("div", {}, header("Players", "Everyone who finished onboarding. Dates of birth are never shown — only age."), h("div", { class: "toolbar" }, search), holder);
 }
 
 // ---------------------------------------------------------------- reports

@@ -237,7 +237,7 @@ export function buddyAdminRoutes(db, { isUnkind }) {
 
 function stats(db) {
   const all = (sql, ...p) => db.prepare(sql).all(...p), one = (sql, ...p) => Object.values(db.prepare(sql).get(...p))[0] ?? 0;
-  const people = (name) => one("SELECT COUNT(DISTINCT user_id) FROM events WHERE name = ?", name);
+  const people = (...names) => one(`SELECT COUNT(DISTINCT user_id) FROM events WHERE name IN (${names.map(() => "?")})`, ...names);
   const firstVisit = "(SELECT companion_id id, MIN(day) d0 FROM buddy_visits GROUP BY companion_id)";
   /** Of the buddies old enough to know: how many were visited again N or more days after the first visit. */
   const kept = (days) => {
@@ -253,7 +253,7 @@ function stats(db) {
   };
   return {
     funnel: [
-      { label: "Looked at the eggs", people: people("eggs_viewed") }, { label: "Chose an egg", people: people("egg_selected") },
+      { label: "Looked at the eggs", people: people("eggs_viewed", "egg_selected") /* who chose one has seen them, also when the first note got lost */ }, { label: "Chose an egg", people: people("egg_selected") },
       { label: "Hatched it", people: people("hatch_completed") }, { label: "Talked or played with it", people: people("first_interaction") },
       ...[3, 4, 5].map((stage) => ({ label: `Reached “${one("SELECT name FROM buddy_stages WHERE stage = ?", stage)}”`, people: one("SELECT COUNT(DISTINCT c.user_id) FROM buddy_evolutions e JOIN companions c ON c.id = e.companion_id WHERE e.to_stage = ?", stage) })),
     ],
