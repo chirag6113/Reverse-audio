@@ -475,7 +475,7 @@ export function createApi(db, cfg) {
     const recentTurns = history.slice(-settings.recent_turns);
     let turn;
     try {
-      turn = await generateTurn(db, cfg, settings, { story: s, role, playthrough: p, recentTurns, userText, onPartial });
+      turn = await generateTurn(db, cfg, settings, { story: s, role, playthrough: p, recentTurns, userText, onPartial, young: !isAdult(u) });
     } catch (e) {
       if (e instanceof AiError) throw new HttpError(e.status, "ai_failed", e.userMessage);
       throw e;

@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { SEED_CATEGORIES, SEED_STORIES } from "./seed.mjs";
+import { MORE_STORIES } from "./stories.mjs";
 import { ACTIVITIES, BOND_LEVELS, EGGS, MILESTONES, REWARDS, STAGES, TEMPLATES } from "./buddy/content.mjs";
 
 export const DEFAULT_SETTINGS = {
@@ -147,7 +148,12 @@ const MIGRATIONS = [
      props TEXT NOT NULL DEFAULT '{}', day TEXT NOT NULL, created_at TEXT NOT NULL);
    CREATE INDEX events_name_day ON events(name, day);
    CREATE INDEX events_user ON events(user_id, name);`,
+  // v4: the day-by-day chart on the panel's Overview. The second shelf of stories arrives with this version too (CONTENT).
+  `CREATE INDEX IF NOT EXISTS turns_day ON turns(created_at);`,
 ];
+
+/** Stories that arrive together with a database version. Only once: a story the admin deletes later stays deleted. */
+const CONTENT = { 0: SEED_STORIES, 3: MORE_STORIES };
 
 export function openDb(dataDir, { seed = true } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
@@ -158,6 +164,7 @@ export function openDb(dataDir, { seed = true } = {}) {
     db.exec("BEGIN");
     try {
       db.exec(MIGRATIONS[v]);
+      if (seed && CONTENT[v]) addStories(db, CONTENT[v]);
       db.exec(`PRAGMA user_version = ${v + 1}`);
       db.exec("COMMIT");
     } catch (e) {
@@ -165,7 +172,6 @@ export function openDb(dataDir, { seed = true } = {}) {
       throw e;
     }
   }
-  if (seed && version === 0) seedContent(db);
   if (seed) seedBuddy(db);
   return db;
 }
@@ -204,23 +210,23 @@ function seedBuddy(db) {
   });
 }
 
-function seedContent(db) {
+/** Adds stories and any starting category they need. What is already there, or was edited in the panel, stays as it is. */
+function addStories(db, stories) {
   const t = now();
-  tx(db, () => {
-    const cat = db.prepare("INSERT INTO categories (id, name, sort) VALUES (?, ?, ?)");
-    SEED_CATEGORIES.forEach((c, i) => cat.run(c.id, c.name, i));
-    const story = db.prepare(`INSERT INTO stories (id, title, tagline, intro, category_id, cover, mature, premium, status,
-      background, rules, milestones, featured, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-    const role = db.prepare(`INSERT INTO story_roles (id, story_id, label, player_role, ai_name, ai_personality, ai_image,
-      opening_scene, opening_line, opening_suggestions, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
-    for (const s of SEED_STORIES) {
-      story.run(s.id, s.title, s.tagline, s.intro, s.category, s.cover, s.mature ? 1 : 0, s.premium ? 1 : 0, "published",
-        s.background, s.rules, JSON.stringify(s.milestones), s.featured ? 1 : 0, t, t);
-      s.roles.forEach((r, i) =>
-        role.run(`${s.id}-${r.key}`, s.id, r.label, r.playerRole, r.aiName, r.aiPersonality, r.aiImage,
-          r.openingScene, r.openingLine, JSON.stringify(r.suggestions), i));
-    }
-  });
+  const cat = db.prepare("INSERT OR IGNORE INTO categories (id, name, sort) VALUES (?, ?, ?)");
+  SEED_CATEGORIES.forEach((c, i) => { if (stories === SEED_STORIES || stories.some((s) => s.category === c.id)) cat.run(c.id, c.name, i); });
+  const story = db.prepare(`INSERT OR IGNORE INTO stories (id, title, tagline, intro, category_id, cover, mature, premium, status,
+    background, rules, milestones, featured, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const role = db.prepare(`INSERT INTO story_roles (id, story_id, label, player_role, ai_name, ai_personality, ai_image,
+    opening_scene, opening_line, opening_suggestions, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+  for (const s of stories) {
+    const added = story.run(s.id, s.title, s.tagline, s.intro, s.category, s.cover, s.mature ? 1 : 0, s.premium ? 1 : 0, "published",
+      s.background, s.rules, JSON.stringify(s.milestones), s.featured ? 1 : 0, t, t).changes;
+    if (!added) continue;
+    s.roles.forEach((r, i) =>
+      role.run(`${s.id}-${r.key}`, s.id, r.label, r.playerRole, r.aiName, r.aiPersonality, r.aiImage,
+        r.openingScene, r.openingLine, JSON.stringify(r.suggestions), i));
+  }
 }
 
 /** Settings merged over defaults. */

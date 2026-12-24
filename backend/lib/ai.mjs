@@ -40,7 +40,7 @@ function outputUnsafe(turn) {
 
 // ---------- prompt ----------
 
-export function buildTurnMessages({ story, role, playthrough, recentTurns, userText, settings }) {
+export function buildTurnMessages({ story, role, playthrough, recentTurns, userText, settings, young }) {
   const milestones = JSON.parse(story.milestones || "[]");
   const stage = Math.min(playthrough.stage, Math.max(1, milestones.length));
   const system = [
@@ -51,6 +51,7 @@ export function buildTurnMessages({ story, role, playthrough, recentTurns, userT
     milestones.length ? `Story milestones in order: ${milestones.map((m, i) => `${i + 1}. ${m}`).join("; ")}. The story is now at milestone ${stage}. Move toward the next milestone gradually, one step per turn.` : "",
     `Rules: ${story.rules}`,
     "Content rules: no sexual or explicit content, no graphic violence, nothing involving minors in romance. Keep it suitable for teenagers and adults.",
+    young ? `IMPORTANT, stronger than the story rules: ${playthrough.player_name} is played by someone under 18. Tell this as a story of friendship and adventure. No flirting, no romance, no kissing, no love confessions by or toward ${playthrough.player_name}, also not in the suggestions.` : "",
     settings.style_prompt,
     playthrough.summary ? `What has happened so far: ${playthrough.summary}` : "",
     "Reply ONLY with a JSON object with these keys:",

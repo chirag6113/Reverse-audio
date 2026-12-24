@@ -1,7 +1,7 @@
 // Run: node --test backend/test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { start, fakeModel, goodTurn, teenBirthDate } from "./helpers.mjs";
+import { start, fakeModel, goodTurn, teenBirthDate, adultBirthDate } from "./helpers.mjs";
 import { parseTurn } from "../lib/ai.mjs";
 import { ageOn } from "../lib/api.mjs";
 
@@ -38,16 +38,16 @@ test("home has personalised sections, and teens never see mature stories", async
   const teen = await onboard({ birthDate: teenBirthDate() });
   const teenHome = (await call("/v1/home", { token: teen })).data;
   assert.ok(!teenHome.forYou.some((s) => s.mature));
-  assert.equal((await call("/v1/stories/the-corner-office", { token: teen })).status, 404);
+  for (const id of ["the-corner-office", "the-last-signature", "encore"]) assert.equal((await call(`/v1/stories/${id}`, { token: teen })).status, 404);
   const cats = (await call("/v1/categories", { token: teen })).data.categories.map((c) => c.id);
-  assert.ok(!cats.includes("workplace-romance"));
+  assert.ok(!cats.includes("mature-romance"));
 });
 
 test("explore filters by category and search", async (t) => {
   const { call, onboard } = await start(t);
   const token = await onboard();
   const royal = (await call("/v1/stories?category=royal-romance", { token })).data.stories;
-  assert.deepEqual(royal.map((s) => s.id).sort(), ["a-royal-encounter", "prince-and-the-flower-girl"]);
+  assert.deepEqual(royal.map((s) => s.id).sort(), ["a-royal-encounter", "prince-and-the-flower-girl", "the-crowns-shadow"]);
   const found = (await call("/v1/stories?q=violinist", { token })).data.stories;
   assert.equal(found[0].id, "rain-on-harbor-street");
 });
@@ -210,4 +210,15 @@ test("age is computed from the date of birth", () => {
   assert.equal(ageOn("2008-12-24", at), 17);
   assert.equal(ageOn("2030-01-01", at), null);
   assert.equal(ageOn("nope", at), null);
+});
+
+test("the AI is told to leave out romance when the player is under 18", async (t) => {
+  const model = await fakeModel(() => goodTurn());
+  const { call, onboard } = await start(t, { model });
+  for (const [birthDate, young] of [[teenBirthDate(), true], [adultBirthDate(), false]]) {
+    const token = await onboard({ birthDate });
+    const p = (await call("/v1/playthroughs", { method: "POST", token, body: { ...prince, playerName: "Sam" } })).data.playthrough;
+    assert.equal((await call(`/v1/playthroughs/${p.id}/turns`, { method: "POST", token, body: { text: "Hello" } })).status, 201);
+    assert.equal(/under 18\. Tell this as a story of friendship/.test(model.seen.at(-1).body.messages[0].content), young);
+  }
 });
