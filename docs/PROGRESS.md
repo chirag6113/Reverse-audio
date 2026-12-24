@@ -40,17 +40,17 @@ and a story played to its real ending (the ending reaction is only covered by a 
 |---|---|---|
 | Buddies: hatch, grow, talk, remember | `backend/lib/buddy/`, `android/.../ui/buddy/`, `android/art/buddies/` | Done. Decisions, API, tests and limits in `docs/COMPANION.md`. |
 | Admin for buddies | `backend/lib/buddy/admin.mjs`, `backend/admin/panel-buddy.js` | Done. |
-| Animation and screen audit | whole app | Done except for measuring the final build on the phone. Report and rules for new screens in `docs/AUDIT.md`. |
+| Animation and screen audit | whole app | Done, final build measured on the phone. Report and rules for new screens in `docs/AUDIT.md`. |
 | Portrait only | `AndroidManifest.xml` | Done. |
+| Foli and the buddy on one page | `ui/foli/FoliGuide.kt`, `FoliOverlay.kt`, `ui/home/Home.kt` | Done. A part of a page that Foli's bubble must not cover gets `Modifier.foliKeepsClear()`. |
+| Twelve new stories, each with its own character | `backend/lib/stories.mjs` (`MORE_STORIES`), `backend/public/characters/` | Done. 20 stories now, every category has at least one. Existing databases get them once, by themselves; stories an admin edited or deleted are left alone. |
+| No romance for players under 18 | `buildTurnMessages` in `backend/lib/ai.mjs` | Done. 18+ stories were already hidden from them; now the AI is also told so in the open ones. |
+| Admin panel, new look | `backend/admin/` | Done. Overview with a 14-day chart, most played stories, open reports; stories as covers or list; grouped menu; works on a phone. |
 
-Tests: 78 backend, 51 Android.
+Tests: 82 backend, 57 Android.
 
 **Before using it with the real data:** stop the server, copy `backend/data/kindred.db*`, start it again. It adds the
-buddy tables by itself. The new app needs the new server.
-
-**Still to do on the phone** (unlock it first): install the debug build, open Home, Buddy, a story chat during a reply and
-My stories, and after about 10 seconds on each read `adb shell dumpsys gfxinfo com.kindred.app`. Also time a cold start
-with `adb shell am start -W`. Write the numbers into `docs/AUDIT.md`, part E.
+buddy tables and the new stories by itself. The new app needs the new server.
 
 ## Tested how
 

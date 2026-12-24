@@ -47,4 +47,11 @@ Nothing may flash: a spinner waits 280 ms before it shows, content fades in, a f
 Loading (a skeleton or spinner where content will appear), empty (says what to do next), error (says what happened and offers a retry), offline (shows saved content and says it is offline), success (a short snackbar).
 
 ## Admin panel
-Same palette in dark. Left navigation with Overview, Characters and Reports. Tables have search, filters, sorting and pagination. Bulk actions on reports. Every destructive action asks for confirmation first. The overview shows only numbers an admin acts on: open reports, characters and users.
+Same palette in dark, colours and sizes as variables at the top of `panel.css`. Playfair Display for headings only; numbers are Inter, because Playfair's 0 looks like an o.
+- **Menu**: grouped (What players see, Players, How it's going, Server), with the number of open reports. On a phone it folds behind a Menu button.
+- **Overview**: what needs attention first, then four numbers for today, the last 14 days as columns (one measure at a time, also as a table), the most played stories, the newest reports, the AI's day and the buddies.
+- **Stories**: covers by default, a sortable list on request. Tables elsewhere have search, sorting and pagination.
+- Every destructive action asks first. Charts use `--series`, which was checked for contrast on the card colour; text never takes the chart's colour.
+
+## Two characters on one page
+Foli floats, the buddy lives in its card. Foli's bubble never covers a part marked with `Modifier.foliKeepsClear()`, and when both are on the page they say one thing together instead of two.

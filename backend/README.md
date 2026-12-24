@@ -53,7 +53,16 @@ Messages aren't stored, only how many were sent today.
 
 Six eggs, hatching, growing up, the bond, memories, daily moments and the buddy's chat, all under `/v1/buddy/*`.
 The rules, tables and how the AI is briefed: [`docs/COMPANION.md`](../docs/COMPANION.md). The database upgrades itself
-to version 3 on the first start; only new tables are added. Still, copy `data/kindred.db*` somewhere safe first.
+on the first start; only new tables and stories are added. Still, copy `data/kindred.db*` somewhere safe first.
+
+## Stories (`lib/stories.mjs`)
+
+Twenty stories ship with the server. `SEED_STORIES` go into an empty database, `MORE_STORIES` are added once by the
+upgrade to version 4, also to databases that are already in use. From then on the database is the truth: edit stories in
+the admin panel, not in the file. To ship more, add a new list to `CONTENT` in `lib/db.mjs` with the next version.
+
+18+ stories are hidden and blocked for players under 18. In the stories they can open, the AI is told not to write
+romance for them.
 
 ## Test
 

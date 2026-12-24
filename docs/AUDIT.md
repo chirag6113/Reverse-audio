@@ -8,8 +8,7 @@
 
 Two devices were used. They are not mixed up below:
 
-- **Phone:** Vivo V2152, Android 13, 720×1600, 60 Hz, debug build. It was locked during the last part of the audit, so
-  the final build has not been measured on it.
+- **Phone:** Vivo V2152, Android 13, 720×1600, 60 Hz. Debug and release builds, both measured (part E).
 - **Emulator:** Android 16 image, 720×1600 at 300 dpi, plus a small and a large size. Its virtual graphics card draws
   about 20 frames a second even when nothing happens, so its frame rate says nothing about the app and isn't reported.
 
@@ -63,6 +62,10 @@ Two devices were used. They are not mixed up below:
 | Milestones | When two were reached together, "Lovely" did nothing: the first card stayed and swallowed the taps. The tab bar was still lit under it | The card remembered the first milestone for ever; it was drawn inside the page | Own window, each card follows the last, Back closes it |
 | New bond level | Reached through a milestone it was never celebrated | Only rewards for single actions reported the level | The server reports it along with the milestone |
 | Turning the phone | App rotated | Not locked | Portrait only |
+| Sending a message of several lines (3 chats) | The conversation dropped 45 pixels for one frame, then slid up | The emptied text field shrank in one step, and the chat hangs on its upper edge | `Modifier.shrinksSoftly()`: the field gives its space back gradually |
+| Home, with a buddy | Foli's bubble lay over the buddy's card | The bubble only looked for room above Foli | It goes beside Foli and under the card (`Modifier.foliKeepsClear()`), and the tip is one short line from both |
+| Foli's tour, with a buddy or an egg | Told the player to pick an egg | The text didn't know about the buddy | Three texts: buddy (by name), egg, nobody yet |
+| Foli's chat | Now and then read out a line of its notes ("Title, Title, Mystery") once there were twenty stories | The small model copied the table it was given | Stories are given as sentences; a copied list is asked for again |
 
 ## D. Animation audit
 
@@ -72,7 +75,8 @@ Two devices were used. They are not mixed up below:
 |---|---|---|
 | Blinking, sleepy eyes, change of face, change of pose | Fixed | Phone and emulator |
 | Breathing, looking, hopping, talking mouth, wings | Runs steadily, stops in the background | Phone and emulator |
-| Streaming text, typing dots, message appearing (3 chats) | Fixed | Phone (story) and emulator (all) |
+| Streaming text, typing dots, message appearing (3 chats) | Fixed | Phone and emulator (all) |
+| Foli and the buddy together: Home, tour, story whisper | Fixed | Phone |
 | Chapter confetti, buddy's whisper | Fixed | Emulator |
 | Hatching: love, dream, mystic, sunshine, crystal | Fixed | Emulator |
 | Hatching: nature | Works, hatched before the last changes | Phone |
@@ -89,7 +93,22 @@ Two devices were used. They are not mixed up below:
 
 ## E. Performance
 
-Measured on the phone, debug build, **before** the last page and screen fixes:
+Measured on the phone. Its display runs at 60 Hz, so about 60 frames a second is the most it can show. A "gap" is a
+pause of more than 25 ms between two frames, out of the 119 gaps between the last 120 frames.
+
+| | Debug build | Release build |
+|---|---|---|
+| Cold start | 2.4 to 2.5 s (the first one 2.8 s) | 1.63 to 1.70 s, five starts |
+| At rest: Home, Explore, Buddy, My stories | 60.8 frames/s, 0 gaps | 60.8 frames/s, 0 gaps |
+| Scrolling Home fast | 50.2 frames/s, 14 gaps | 58.3 frames/s, 3 gaps |
+| Story chat during five replies, with a new chapter and confetti | – | 58.8 to 60.8 frames/s, 0 to 2 gaps |
+| Buddy chat during three replies | – | 60.3 to 60.8 frames/s, 0 to 1 gap |
+| Memory | 238 MB | 203 MB |
+
+The release build was signed with the debug key for this. After these numbers only Home's picture height, where Foli's
+bubble stands and texts were changed; the frame rates were not measured again.
+
+Earlier numbers from the same phone, debug build, before the last page and screen fixes:
 
 | | Before the audit | After the redraw and chat fixes |
 |---|---|---|
@@ -112,14 +131,14 @@ Measured on the emulator (memory and processor only):
 | App in the background | 0 processor ticks in 8 seconds |
 | Work on the main thread per frame in the long chat | 2.3 ms median, 25.5 ms for the slowest 5 % while scrolling fast (debug build) |
 
-**Not claimed:** 60 frames a second for the final build, start time, or anything on displays faster than 60 Hz.
+**Not claimed:** anything on displays faster than 60 Hz or on other phones, and a perfectly even 60 while scrolling.
 
 ## F. Tests
 
 | | Result |
 |---|---|
-| Backend, `npm test` | 78 of 78 pass |
-| Android unit tests | 51 of 51 pass |
+| Backend, `npm test` | 82 of 82 pass |
+| Android unit tests | 57 of 57 pass |
 | Android debug and release build | Success, no compiler warnings (the release file is unsigned) |
 | Android lint | No errors. 54 warnings: 42 newer library versions, 5 launcher icon shape, 3 unused files, 2 about the portrait lock (wanted), 2 about Android versions |
 | By hand on the emulator: first run, story, buddy, journal, games, Foli, settings, dialogs, light and dark | Pass |
@@ -127,7 +146,7 @@ Measured on the emulator (memory and processor only):
 | Rapid tabs, double taps, home and back, lock and unlock, leaving during a reply | Pass, the reply is there and costs 1 credit |
 | No connection, server restarted during a chat, slow line (0.7 s delay, 30 KB/s) | Pass |
 
-New tests: eyelids, growing text, rows of the three chats, Foli's tour, picture placement, whole endings, retried and
+New tests: where Foli's bubble may stand, eyelids, growing text, rows of the three chats, Foli's tour with and without a buddy, picture placement, whole endings, retried and
 withdrawn text, replaced memories, bond levels reached through a milestone.
 
 There are no automated screen tests. Sign-in with a real store account and payments don't exist in the app yet, so
@@ -135,7 +154,7 @@ there was nothing to test there.
 
 ## G. Still open
 
-- The final build has to be measured on the phone (`docs/PROGRESS.md` says how).
+- With the largest text size (130 %) Foli's bubble still covers the lower edge of the buddy's card on this phone.
 - Growing up was watched with the nature buddy only. The other five use the same scene with their own pictures.
 - Turning Foli by tilting the phone, Android versions before 13, and TalkBack by ear are not checked.
 - Reply times depend on the local model: 2 to 10 seconds here.

@@ -115,7 +115,7 @@ scripts that cut them (`build.py`) and make the sounds (`sounds.py`).
 
 ## 6. Tests
 
-78 of 78 backend tests pass, 25 of them for buddies. 51 of 51 Android unit tests pass.
+82 of 82 backend tests pass, 32 of them for buddies. 57 of 57 Android unit tests pass.
 
 | Asked for | How it was checked |
 |---|---|
