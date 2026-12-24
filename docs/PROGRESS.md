@@ -74,6 +74,8 @@ buddy tables and the new stories by itself. The new app needs the new server.
 
 ## How to run
 
+On a new PC, or for a new empty database: follow [`SETUP.md`](../SETUP.md). On this one:
+
 1. `ollama serve` (with `llama3.2:3b` pulled).
 2. `cd backend && npm start` (port 8787). First time only: `npm install`, then `npm run setup-admin` to create the admin account — choose your own password.
 3. Admin panel: http://127.0.0.1:8787/admin
