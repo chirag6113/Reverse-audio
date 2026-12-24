@@ -38,7 +38,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -49,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.kindred.app.data.Buddy
 import com.kindred.app.data.TodayItem
 import com.kindred.app.ui.components.LiveCanvas
+import com.kindred.app.ui.components.edgeToEdge
 import com.kindred.app.ui.components.patch
 import com.kindred.app.ui.foli.rememberMotionAllowed
 import kotlin.random.Random
@@ -98,6 +102,9 @@ private fun Catch(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: 
     val puppet = rememberBuddyPuppet()
     val haptics = LocalHapticFeedback.current
     val shape = remember(colors.spark) { SparkShape(colors.spark) }
+    // Something to catch has to stand out: bright on the dark page, deep on the light one.
+    val onLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val falling = remember(colors, onLight) { if (onLight) lerp(colors.main, colors.deep, 0.45f) else colors.glow }
     var tick by remember { mutableLongStateOf(0L) }
     var caught by remember { mutableIntStateOf(0) }
     var left by remember { mutableIntStateOf(20) }
@@ -122,7 +129,7 @@ private fun Catch(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: 
             Text("$left s", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box(
-            Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = "Lights are falling. Tap them." }.pointerInput(Unit) {
+            Modifier.weight(1f).edgeToEdge(20.dp).fillMaxWidth().semantics { contentDescription = "Lights are falling. Tap them." }.pointerInput(Unit) {
                 detectTapGestures(onPress = { at ->
                     val hit = lights.filter { !it.gone }.minByOrNull { (Offset(it.x * size.width, it.y * size.height) - at).getDistance() }
                     if (hit != null && (Offset(hit.x * size.width, hit.y * size.height) - at).getDistance() < 56.dp.toPx()) {
@@ -135,7 +142,7 @@ private fun Catch(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: 
             },
         ) {
             BuddySprite(buddy.egg.id, buddy.stage.number, 170.dp, Modifier.align(Alignment.BottomCenter).standsHere(floor), puppet = puppet, glow = colors.glow)
-            LiveCanvas(clock = { tick }, Modifier.fillMaxSize().patch()) { lights.forEach { if (!it.gone) shape.draw(this, it.x, it.y, it.size, it.spin * (tick / 1e9f % 60f), colors.glow, 1f) } }
+            LiveCanvas(clock = { tick }, Modifier.fillMaxSize().patch()) { lights.forEach { if (!it.gone) shape.draw(this, it.x, it.y, it.size, it.spin * (tick / 1e9f % 60f), falling, if (motion) minOf((it.y + 0.05f) / 0.17f, (1.02f - it.y) / 0.1f, 1f).coerceAtLeast(0f) else 1f, if (onLight) Color.White else falling) } }
             BuddyParticles(colors, sparks, Modifier.fillMaxSize(), drifting = 0)
         }
     }

@@ -26,6 +26,10 @@ class FoliReactionTest {
     @Test fun `chapters and endings are celebrated by name`() {
         assertEquals("Chapter 2! “A walk in the garden”", react(FoliEvent.NewChapter(2, "A walk in the garden"))!!.line)
         assertEquals(Sparkle.Confetti, react(FoliEvent.StoryFinished("T"))!!.sparkle)
+        // The buddy is whispering about it: confetti, but no words over its note.
+        val quiet = react(FoliEvent.NewChapter(2, "A walk in the garden", quiet = true))!!
+        assertNull(quiet.line)
+        assertEquals(Sparkle.Confetti, quiet.sparkle)
     }
 
     @Test fun `nothing playful when something serious is on screen`() {

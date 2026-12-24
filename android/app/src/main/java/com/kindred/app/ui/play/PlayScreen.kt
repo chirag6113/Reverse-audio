@@ -204,7 +204,7 @@ class PlayViewModel @Inject constructor(
                 foli.tell(
                     when {
                         r.playthrough.completed -> FoliEvent.StoryFinished(r.playthrough.storyTitle)
-                        r.playthrough.stage > session.playthrough.stage -> FoliEvent.NewChapter(r.playthrough.stage, r.playthrough.chapterTitle)
+                        r.playthrough.stage > session.playthrough.stage -> FoliEvent.NewChapter(r.playthrough.stage, r.playthrough.chapterTitle, quiet = aside != null)
                         else -> FoliEvent.ReplyArrived
                     },
                 )

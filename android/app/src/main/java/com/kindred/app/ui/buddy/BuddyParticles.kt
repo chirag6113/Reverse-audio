@@ -101,10 +101,10 @@ internal class SparkShape(private val kind: String) {
         }
     }
 
-    fun draw(scope: DrawScope, x: Float, y: Float, size: Float, angle: Float, color: Color, alpha: Float) = with(scope) {
+    fun draw(scope: DrawScope, x: Float, y: Float, size: Float, angle: Float, color: Color, alpha: Float, halo: Color = color) = with(scope) {
         val s = size * this.size.minDimension
         val c = Offset(x * this.size.width, y * this.size.height)
-        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = alpha * 0.35f), Color.Transparent), c, s * 2.6f), s * 2.6f, c)
+        drawCircle(Brush.radialGradient(listOf(halo.copy(alpha = alpha * (if (halo == color) 0.35f else 0.75f)), halo.copy(alpha = 0f)), c, s * 2.6f), s * 2.6f, c)
         withTransform({ translate(c.x, c.y); rotate(angle, Offset.Zero); scale(s, s, Offset.Zero) }) {
             if (kind == "runes") drawPath(path, color, alpha, Stroke(0.32f, cap = StrokeCap.Round)) else drawPath(path, color, alpha)
         }

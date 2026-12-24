@@ -26,7 +26,8 @@ sealed interface FoliEvent {
     /** The story is being written. Foli reads along. */
     data object Writing : FoliEvent
     data object ReplyArrived : FoliEvent
-    data class NewChapter(val number: Int, val title: String) : FoliEvent
+    /** [quiet]: the buddy is whispering about it in the story, so Foli only throws confetti and leaves the words to it. */
+    data class NewChapter(val number: Int, val title: String, val quiet: Boolean = false) : FoliEvent
     data class StoryFinished(val title: String) : FoliEvent
     /** Something went wrong; Foli explains it in the player's words and can offer to try again. */
     data class Problem(val message: String, val retry: (() -> Unit)? = null) : FoliEvent
@@ -77,7 +78,7 @@ fun reactionTo(event: FoliEvent, pick: (List<String>) -> String = { it.random() 
     is FoliEvent.StoryStarted -> FoliReaction(FoliLook.Cheer, 2400, "Here we go! ${event.character} is about to notice you.", Sparkle.Stars)
     FoliEvent.Writing -> FoliReaction(FoliLook.Read, 60_000)
     FoliEvent.ReplyArrived -> FoliReaction(FoliLook.Laugh, 1500)
-    is FoliEvent.NewChapter -> FoliReaction(FoliLook.Cheer, 3200, "Chapter ${event.number}! “${event.title}”", Sparkle.Confetti)
+    is FoliEvent.NewChapter -> FoliReaction(FoliLook.Cheer, 3200, if (event.quiet) null else "Chapter ${event.number}! “${event.title}”", Sparkle.Confetti)
     is FoliEvent.StoryFinished -> FoliReaction(FoliLook.Love, 5000, "The end! That was beautiful. Shall we find another?", Sparkle.Confetti)
     is FoliEvent.Problem -> FoliReaction(FoliLook.Worried, 7_000, event.message)
     FoliEvent.OutOfCredits -> FoliReaction(FoliLook.Worried, 3500)
