@@ -98,10 +98,10 @@ export function buildFoliMessages(ctx, { message, history, screen }) {
       "Buying credits isn't available yet. The heart on a story page saves it to favourites. Holding down on a character's reply reports it. Genres, privacy and deleting the account are on the Profile screen. " +
       "On the Buddy screen everyone can choose one of six eggs, warm it until it hatches, and raise a small companion that grows and remembers them; it is free." +
       (ctx.buddy ? ` ${firstName} has ${ctx.buddy.name ? `a buddy called ${ctx.buddy.name}` : `a ${ctx.buddy.eggName} that hasn't hatched yet`}.` : ` ${firstName} hasn't chosen an egg yet.`),
-    `The ONLY stories in the app (id | title | genre | about):\n${stories.slice(0, 20).map((s) => `${s.id} | ${s.title} | ${s.category} | ${s.tagline}`).join("\n")}`,
+    `The ONLY stories in the app:\n${stories.slice(0, 24).map((s) => `- ${s.title}, a ${s.category} story. ${s.tagline}`).join("\n")}`,
     ongoing.length ? `${firstName} is in the middle of: ${ongoing.slice(0, 3).map((p) => `${p.storyTitle} (chapter ${p.stage} of ${p.chapters})`).join("; ")}.` : `${firstName} hasn't started a story yet.`,
     "Rules: never invent a story, feature or price. If you don't know, say so. You are a little storybook moth, not a person: no romance with the player, no medical or legal advice, never ask for personal details. If they talk about something else, answer kindly in one sentence and come back to stories.",
-    'Answer ONLY with a JSON object: {"reply": "what you say", "mood": "happy, excited, curious, worried or love", "story": "the id of the one story you are recommending, or an empty string"}',
+    'Answer ONLY with a JSON object: {"reply": "what you say", "mood": "happy, excited, curious, worried or love", "story": "the title of the one story you are recommending, or an empty string"}',
   ].join("\n");
   return [
     { role: "system", content: system },
@@ -122,6 +122,7 @@ export function parseFoli(raw, ctx, message) {
   }
   const reply = clip(obj.reply, 320).replace(/^["“]|["”]$/g, "");
   if (reply.length < 2) throw new Error("missing reply");
+  if (/\S \| \S/.test(reply) || /^- /.test(reply)) throw new Error("a list instead of an answer"); // small models sometimes copy their notes; asking again helps
   const mood = MOODS.includes(obj.mood) ? obj.mood : "happy";
   // Only link to a story Foli actually talks about, and only if this player can open it.
   const lower = reply.toLowerCase();

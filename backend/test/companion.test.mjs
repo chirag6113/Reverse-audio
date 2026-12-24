@@ -103,6 +103,18 @@ test("under-18s never hear about mature stories", async (t) => {
   assert.doesNotMatch(model.seen[0].body.messages[0].content, /Corner Office/);
 });
 
+test("Foli knows every story by name, and a copied list is asked again instead of shown", async (t) => {
+  const replies = [foli({ reply: "Rain on Harbor Street | Rain on Harbor Street | Mystery" }), foli({ reply: "Try The Thirteenth Tuesday!" })];
+  const model = await fakeModel((_b, n) => replies[n - 1]);
+  const s = await start(t, { model });
+  const token = await s.onboard();
+  const r = await s.call("/v1/companion/chat", { method: "POST", token, body: { message: "a mystery?" } });
+  assert.equal(r.data.reply, "Try The Thirteenth Tuesday!");
+  assert.equal(r.data.action.id, "the-thirteenth-tuesday");
+  const brief = model.seen[0].body.messages[0].content;
+  for (const st of (await s.call("/v1/stories", { token })).data.stories) assert.ok(brief.includes(st.title), st.title);
+});
+
 test("chat has a daily limit, checks input, and doesn't count failures", async (t) => {
   let mode = "ok";
   const model = await fakeModel(() => (mode === "ok" ? foli() : "not json"));
