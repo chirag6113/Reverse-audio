@@ -1,12 +1,13 @@
 package com.kindred.app.ui.profile
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -40,11 +42,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -59,7 +66,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kindred.app.BuildConfig
 import com.kindred.app.data.ApiException
+import com.kindred.app.data.BuddyRepository
 import com.kindred.app.data.CreditsInfo
+import com.kindred.app.data.FoliStore
 import com.kindred.app.data.KindredApi
 import com.kindred.app.data.SessionStore
 import com.kindred.app.data.User
@@ -67,20 +76,39 @@ import com.kindred.app.ui.components.ErrorState
 import com.kindred.app.ui.components.GlowCard
 import com.kindred.app.ui.components.InitialAvatar
 import com.kindred.app.ui.components.Load
+import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.load
+import com.kindred.app.ui.components.softTop
+import com.kindred.app.ui.components.then
+import com.kindred.app.ui.components.underClock
+import com.kindred.app.ui.foli.FoliEvent
+import com.kindred.app.ui.foli.FoliGuide
+import com.kindred.app.ui.foli.FoliLook
+import com.kindred.app.ui.foli.FoliSprite
 import com.kindred.app.ui.onboarding.CHARACTER_TYPES
 import com.kindred.app.ui.onboarding.GENRES
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 @HiltViewModel
-class ProfileViewModel @Inject constructor(val api: KindredApi, private val session: SessionStore) : ViewModel() {
+class ProfileViewModel @Inject constructor(
+    val api: KindredApi,
+    private val session: SessionStore,
+    private val foliStore: FoliStore,
+    private val foli: FoliGuide,
+    private val buddies: BuddyRepository,
+) : ViewModel() {
+    val foliShown = foliStore.shown.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun showFoli(on: Boolean) { viewModelScope.launch { foliStore.setShown(on) } }
+
     var user by mutableStateOf<Load<User>>(Load.Loading)
         private set
     var working by mutableStateOf(false)
@@ -88,7 +116,7 @@ class ProfileViewModel @Inject constructor(val api: KindredApi, private val sess
     var message by mutableStateOf<String?>(null)
 
     fun load() {
-        viewModelScope.launch { user = load { api.me() } }
+        viewModelScope.launch { user = user.then(load { api.me() }) }
     }
 
     fun savePreferences(genres: List<String>, characters: List<String>) {
@@ -98,6 +126,7 @@ class ProfileViewModel @Inject constructor(val api: KindredApi, private val sess
             try {
                 user = Load.Ready(api.updateProfile(u.firstName, u.lastName, u.gender, genres, characters))
                 message = "Preferences saved"
+                foli.tell(FoliEvent.TasteSaved)
             } catch (e: ApiException) {
                 message = e.message
             } finally {
@@ -111,6 +140,8 @@ class ProfileViewModel @Inject constructor(val api: KindredApi, private val sess
         viewModelScope.launch {
             try {
                 api.deleteAccount()
+                foliStore.clear()
+                buddies.clear()
                 session.clear()
                 onDone()
             } catch (e: ApiException) {
@@ -122,15 +153,17 @@ class ProfileViewModel @Inject constructor(val api: KindredApi, private val sess
     }
 }
 
+private fun counted(n: Int, what: String) = if (n == 0) null else "$n $what${if (n == 1) "" else "s"}"
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, vm: ProfileViewModel = hiltViewModel()) {
+fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, onTour: () -> Unit, vm: ProfileViewModel = hiltViewModel()) {
     LaunchedEffect(Unit) { vm.load() }
     var editing by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    when (val s = vm.user) {
+    Loaded(vm.user) { s -> when (s) {
         Load.Loading -> LoadingState()
         is Load.Failed -> {
             if (s.signedOut) LaunchedEffect(Unit) { onSignedOut() }
@@ -138,7 +171,8 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, vm: ProfileVie
         }
         is Load.Ready -> {
             val u = s.data
-            Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp)) {
+            val scroll = rememberScrollState()
+            Column(Modifier.fillMaxSize().softTop(underClock()) { scroll.value > 0 }.verticalScroll(scroll).statusBarsPadding().padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InitialAvatar(u.firstName)
                     Column(Modifier.padding(start = 16.dp)) {
@@ -162,16 +196,20 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, vm: ProfileVie
                 Spacer(Modifier.height(24.dp))
                 Text("Settings", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
-                SettingRow(Icons.Outlined.Tune, "Story preferences", "${u.genres.size} genres · ${u.preferredCharacters.size} character types") { editing = true }
-                SettingRow(Icons.Outlined.Language, "Language", "English (more languages later)", onClick = null)
+                SettingRow(Icons.Outlined.Tune, "Story preferences", listOfNotNull(counted(u.genres.size, "genre"), counted(u.preferredCharacters.size, "character type")).joinToString(" · ").ifEmpty { "Pick what you like to read" }) { editing = true }
+                SettingRow(Icons.Outlined.Language, "Language", "English", onClick = null)
                 SettingRow(Icons.Outlined.Lock, "Privacy", "What Kindred stores and why") { showPrivacy = true }
                 SettingRow(Icons.Outlined.Info, "About", "Kindred ${BuildConfig.VERSION_NAME}", onClick = null)
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                SettingRow(Icons.Outlined.DeleteForever, "Delete account", "Removes your profile and all your stories", danger = true) { confirmDelete = true }
+                Spacer(Modifier.height(20.dp))
+                val foliShown by vm.foliShown.collectAsState()
+                FoliCard(foliShown, onShow = vm::showFoli, onTour = onTour)
+                HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                SettingRow(Icons.Outlined.DeleteForever, "Delete account", "Removes your profile, stories and buddy", danger = true) { confirmDelete = true }
                 vm.message?.let {
                     Spacer(Modifier.height(12.dp))
                     Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Spacer(Modifier.height(96.dp)) // so the last row can scroll clear of Foli
             }
 
             if (editing) {
@@ -205,6 +243,8 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, vm: ProfileVie
                             "Kindred stores your profile (name, optional gender, date of birth, preferences) and your story progress on our server so you can continue on any phone.\n\n" +
                                 "Your date of birth is used only to choose age-appropriate stories and is never shown to anyone.\n\n" +
                                 "To write each reply, your story is sent to our AI model. If our own model is unavailable it may be sent to OpenAI as a backup.\n\n" +
+                                "What you say to Foli is answered by the same AI. We count your messages for the daily limit but don't store them.\n\n" +
+                                "Your buddy is different: it can only remember you because we keep your talks with it and its journal on our server. You can remove what it learned about you from the journal.\n\n" +
                                 "This test build has no ads and no tracking SDKs. You can delete your account and everything in it from Settings at any time.",
                         )
                     },
@@ -216,7 +256,7 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, vm: ProfileVie
                 AlertDialog(
                     onDismissRequest = { confirmDelete = false },
                     title = { Text("Delete your account?") },
-                    text = { Text("This permanently deletes your profile, your stories in progress, your favourites and your credits. This can't be undone.") },
+                    text = { Text("This permanently deletes your profile, your stories in progress, your favourites, your buddy with all its memories, and your credits. This can't be undone.") },
                     confirmButton = {
                         TextButton(onClick = { confirmDelete = false; vm.deleteAccount(onSignedOut) }, enabled = !vm.working) {
                             Text("Delete everything", color = MaterialTheme.colorScheme.error)
@@ -226,6 +266,24 @@ fun ProfileScreen(onCredits: () -> Unit, onSignedOut: () -> Unit, vm: ProfileVie
                 )
             }
         }
+    } }
+}
+
+/** Foli's own corner in Profile: hide or show it, or take the tour again. */
+@Composable
+private fun FoliCard(shown: Boolean, onShow: (Boolean) -> Unit, onTour: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().background(c.surfaceContainer, RoundedCornerShape(24.dp)).padding(start = if (shown) 20.dp else 8.dp, end = 16.dp, top = 12.dp, bottom = if (shown) 4.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!shown) FoliSprite(FoliLook.Sleep, 84.dp) // when it's shown, it's already floating nearby
+        Column(Modifier.weight(1f).padding(start = if (shown) 0.dp else 8.dp, end = 8.dp)) {
+            Text("Foli, your guide", style = MaterialTheme.typography.titleMedium)
+            Text(if (shown) "Floats along, gives tips and chats" else "Asleep. Switch on to wake it up", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            if (shown) TextButton(onClick = onTour, contentPadding = PaddingValues(0.dp)) { Text("Take the tour again") }
+        }
+        Switch(checked = shown, onCheckedChange = onShow, modifier = Modifier.semantics { contentDescription = "Show Foli" })
     }
 }
 
@@ -264,7 +322,7 @@ class CreditsViewModel @Inject constructor(private val api: KindredApi) : ViewMo
         private set
 
     fun load() {
-        viewModelScope.launch { state = load { api.credits() } }
+        viewModelScope.launch { state = state.then(load { api.credits() }) }
     }
 }
 
@@ -281,7 +339,7 @@ fun CreditsScreen(onBack: () -> Unit, vm: CreditsViewModel = hiltViewModel()) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Text("Credits", style = MaterialTheme.typography.titleLarge)
         }
-        when (val s = vm.state) {
+        Loaded(vm.state) { s -> when (s) {
             Load.Loading -> LoadingState()
             is Load.Failed -> ErrorState(s.message, s.offline, onRetry = vm::load)
             is Load.Ready -> {
@@ -311,7 +369,12 @@ fun CreditsScreen(onBack: () -> Unit, vm: CreditsViewModel = hiltViewModel()) {
                         "Getting a different reply uses 1 credit.",
                         "If a reply fails, nothing is charged.",
                         "Free credits are used first, then saved ones.",
-                    ).forEach { Text("•  $it", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 3.dp)) }
+                    ).forEach { line ->
+                        Row(Modifier.padding(vertical = 3.dp)) {
+                            Text("•", Modifier.width(18.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.bodyLarge)
+                            Text(line, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
                     Spacer(Modifier.height(24.dp))
                     Text("Getting more credits", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(8.dp))
@@ -320,8 +383,9 @@ fun CreditsScreen(onBack: () -> Unit, vm: CreditsViewModel = hiltViewModel()) {
                         else "Buying credits and Premium isn't available in this test build yet — it opens once Kindred is published on Google Play. Until then, your free credits top up every day.",
                         style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(Modifier.navigationBarsPadding().height(120.dp)) // so the last lines can scroll clear of Foli
                 }
             }
-        }
+        } }
     }
 }

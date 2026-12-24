@@ -4,15 +4,12 @@
 import { randomBytes, createHash } from "node:crypto";
 import { now, tx, getSettings } from "./db.mjs";
 import { AiError, checkInput, generateTurn, summarize } from "./ai.mjs";
+import { HttpError } from "./errors.mjs";
+import { createBuddy } from "./buddy/routes.mjs";
+import { activeBuddy, eggOf, nextStage, warmthOf } from "./buddy/rules.mjs";
+import { QUICK, SCREENS, chat as foliChat, hintFor, quickAnswer } from "./companion.mjs";
 
-export class HttpError extends Error {
-  constructor(status, code, message, extra = {}) {
-    super(message);
-    this.status = status;
-    this.code = code;
-    this.extra = extra;
-  }
-}
+export { HttpError };
 
 const hash = (t) => createHash("sha256").update(t).digest("hex");
 const today = () => new Date().toISOString().slice(0, 10);
@@ -149,6 +146,36 @@ export function createApi(db, cfg) {
     return p;
   }
 
+  /** Everything Foli may know about this player. Stories are already filtered by age. */
+  function companionContext(u, { storyId, playthroughId } = {}) {
+    const liked = new Set(parse(u.genres, []));
+    const eligible = eligibleStories(db, u);
+    const allowed = new Set(eligible.map((s) => s.id));
+    const stories = eligible
+      .sort((a, b) => (liked.has(b.category_id) - liked.has(a.category_id)) || (b.featured - a.featured) || (b.plays - a.plays))
+      .map((s) => ({ id: s.id, title: s.title, tagline: s.tagline, category: s.category_name }));
+    const mine = db.prepare(`SELECT p.*, s.title, s.milestones, r.ai_name FROM playthroughs p JOIN stories s ON s.id = p.story_id
+      JOIN story_roles r ON r.id = p.role_id WHERE p.user_id = ? ORDER BY p.updated_at DESC LIMIT 50`).all(u.id);
+    const ongoing = mine.filter((p) => !p.completed && allowed.has(p.story_id)).map((p) => {
+      const chapters = parse(p.milestones, []);
+      return { id: p.id, storyId: p.story_id, storyTitle: p.title, characterName: p.ai_name, stage: p.stage, chapters: chapters.length, chapterTitle: chapters[p.stage - 1] ?? "" };
+    });
+    const s = storyId && eligible.find((x) => x.id === storyId);
+    const c = activeBuddy(db, u.id), next = c && nextStage(db, c);
+    return {
+      firstName: u.first_name,
+      credits: creditsOf(u, getSettings(db)),
+      buddy: c && {
+        id: c.id, name: c.status === "active" ? c.name || eggOf(db, c.egg_id).species : "", eggName: eggOf(db, c.egg_id).name, stage: c.stage,
+        ready: c.status === "active" ? (next && c.growth_xp >= next.min_xp ? "grow" : null) : warmthOf(db, c).ready ? "hatch" : null,
+      },
+      stories, ongoing,
+      finished: mine.filter((p) => p.completed).length,
+      story: s ? { id: s.id, title: s.title, roles: db.prepare("SELECT COUNT(*) n FROM story_roles WHERE story_id = ?").get(s.id).n, locked: Boolean(s.premium) && !isPremium(u) } : null,
+      playTurns: playthroughId ? mine.find((p) => p.id === playthroughId)?.turn_count ?? null : null,
+    };
+  }
+
   const routes = {
     // ----- onboarding & profile -----
     "POST /v1/onboarding": async (req, body) => {
@@ -223,8 +250,10 @@ export function createApi(db, cfg) {
       const settings = getSettings(db);
       const all = eligibleStories(db, u);
       const liked = new Set(parse(u.genres, []));
+      // Stories already started have their own place on Home ("Continue your stories"), so here they come last.
+      const started = new Set(db.prepare("SELECT DISTINCT story_id FROM playthroughs WHERE user_id = ?").all(u.id).map((p) => p.story_id));
       const forYou = [...all].sort((a, b) =>
-        (liked.has(b.category_id) - liked.has(a.category_id)) || (b.featured - a.featured) || (b.plays - a.plays)).slice(0, 10);
+        (started.has(a.id) - started.has(b.id)) || (liked.has(b.category_id) - liked.has(a.category_id)) || (b.featured - a.featured) || (b.plays - a.plays)).slice(0, 10);
       const trending = [...all].sort((a, b) => (b.recent_plays - a.recent_plays) || (b.plays - a.plays) || (b.featured - a.featured)).slice(0, 10);
       const fresh = [...all].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10);
       const ongoing = db.prepare(`SELECT p.*, s.title, s.cover, s.milestones, r.label, r.ai_name, r.ai_image FROM playthroughs p
@@ -248,7 +277,7 @@ export function createApi(db, cfg) {
       let list = eligibleStories(db, u);
       if (category) list = list.filter((s) => s.category_id === category);
       if (q) list = list.filter((s) => `${s.title} ${s.tagline} ${s.category_name}`.toLowerCase().includes(q));
-      list.sort(sort === "new" ? (a, b) => b.created_at.localeCompare(a.created_at) : (a, b) => b.plays - a.plays);
+      list.sort(sort === "new" ? (a, b) => b.created_at.localeCompare(a.created_at) : (a, b) => (b.plays - a.plays) || (b.featured - a.featured) || b.created_at.localeCompare(a.created_at));
       return [200, { stories: list.map((s) => storyDto(s)) }];
     },
 
@@ -320,7 +349,7 @@ export function createApi(db, cfg) {
       const s = db.prepare("SELECT * FROM stories WHERE id = ?").get(p.story_id);
       const role = db.prepare("SELECT * FROM story_roles WHERE id = ?").get(p.role_id);
       const turns = db.prepare("SELECT * FROM turns WHERE playthrough_id = ? ORDER BY idx").all(id);
-      return [status, { playthrough: playthroughDto(p, s, role), turns: turns.map(turnDto), credits: creditsOf(u, getSettings(db)) }];
+      return [status, { playthrough: playthroughDto(p, s, role), turns: turns.map(turnDto), credits: creditsOf(u, getSettings(db)), busy: inFlight.has(id) }];
     },
 
     "POST /v1/playthroughs/:id/turns": async (req, body, _u, id) => takeTurn(req, body, id, false),
@@ -341,6 +370,16 @@ export function createApi(db, cfg) {
       return [201, { ok: true }];
     },
 
+    // ----- Foli, the guide -----
+    "GET /v1/companion/hint": (req, _b, url) => {
+      const u = auth(req);
+      const screen = url.searchParams.get("screen") ?? "";
+      if (!SCREENS.includes(screen)) throw new HttpError(400, "invalid", "Unknown screen.");
+      return [200, { hint: hintFor(screen, companionContext(u, { storyId: url.searchParams.get("storyId"), playthroughId: url.searchParams.get("playthroughId") })) }];
+    },
+
+    "POST /v1/companion/chat": (req, body) => foliMessage(req, body),
+
     // ----- credits -----
     "GET /v1/credits": (req) => {
       const u = auth(req);
@@ -355,8 +394,59 @@ export function createApi(db, cfg) {
     },
   };
 
-  async function takeTurn(req, body, id, regenerate) {
+  /** One message to Foli. `onPartial` streams the reply while it's being written (WebSocket only). */
+  async function foliMessage(req, body, { onPartial } = {}) {
     const u = auth(req);
+    const settings = getSettings(db);
+    const ctx = companionContext(u);
+    const limit = settings.companion_daily_messages;
+    const used = () => db.prepare("SELECT count FROM companion_usage WHERE user_id = ? AND day = ?").get(u.id, today())?.count ?? 0;
+
+    // Quick questions are answered from data, without the AI, and don't count.
+    if (body.quick !== undefined) {
+      if (!QUICK.includes(body.quick)) throw new HttpError(400, "invalid", "Unknown question.");
+      return [200, { ...quickAnswer(body.quick, ctx), left: Math.max(0, limit - used()) }];
+    }
+    const message = String(body.message ?? "").trim();
+    if (!message) throw new HttpError(400, "invalid", "Say something to Foli first.");
+    if (message.length > 300) throw new HttpError(400, "invalid", "Messages to Foli can be up to 300 characters.");
+    const blocked = checkInput(message);
+    if (blocked?.code === "crisis") throw new HttpError(blocked.status, blocked.code, blocked.message);
+    if (blocked) throw new HttpError(422, "content", "Let's talk about something else. Want me to find you a story?");
+    if (used() >= limit) throw new HttpError(429, "foli_limit", "I'm all talked out for today! I can still answer the quick questions below.");
+
+    const history = (Array.isArray(body.history) ? body.history : []).slice(-6)
+      .map((h) => ({ from: h?.from === "foli" ? "foli" : "me", text: String(h?.text ?? "").trim().slice(0, 300) }))
+      .filter((h) => h.text && !checkInput(h.text));
+    const screen = SCREENS.includes(body.screen) ? body.screen : "home";
+    let out;
+    try {
+      out = await foliChat(db, cfg, settings, ctx, { message, history, screen }, { onPartial });
+    } catch (e) {
+      if (e instanceof AiError) throw new HttpError(e.status, e.status === 422 ? "content" : "ai_failed", e.userMessage);
+      throw e;
+    }
+    db.prepare(`INSERT INTO companion_usage (user_id, day, count) VALUES (?,?,1)
+      ON CONFLICT(user_id, day) DO UPDATE SET count = count + 1`).run(u.id, today());
+    return [200, { ...out, left: Math.max(0, limit - used()) }];
+  }
+
+  // One reply at a time per story: a double tap or a second connection can't spend two credits on one line.
+  const inFlight = new Set();
+
+  async function takeTurn(req, body, id, regenerate, { onPartial } = {}) {
+    const u = auth(req);
+    ownPlaythrough(id, u);
+    if (inFlight.has(id)) throw new HttpError(409, "busy", "The story is still answering your last reply.");
+    inFlight.add(id);
+    try {
+      return await runTurn(u, body, id, regenerate, onPartial);
+    } finally {
+      inFlight.delete(id);
+    }
+  }
+
+  async function runTurn(u, body, id, regenerate, onPartial) {
     const settings = getSettings(db);
     const p = ownPlaythrough(id, u);
     if (p.completed) throw new HttpError(409, "completed", "This story is finished. You can start it again from the story page.");
@@ -387,7 +477,7 @@ export function createApi(db, cfg) {
     const recentTurns = history.slice(-settings.recent_turns);
     let turn;
     try {
-      turn = await generateTurn(db, cfg, settings, { story: s, role, playthrough: p, recentTurns, userText });
+      turn = await generateTurn(db, cfg, settings, { story: s, role, playthrough: p, recentTurns, userText, onPartial, young: !isAdult(u) });
     } catch (e) {
       if (e instanceof AiError) throw new HttpError(e.status, "ai_failed", e.userMessage);
       throw e;
@@ -422,27 +512,35 @@ export function createApi(db, cfg) {
       }
     }
 
+    // The buddy notices story progress. It can't slow down, change or break the story.
+    const aside = regenerate ? null : buddy.noticeStory(u, { story: s, role, before: p, after: fresh, userText });
     const user = db.prepare("SELECT * FROM users WHERE id = ?").get(u.id);
     return [regenerate ? 200 : 201, {
+      ...(aside ? { buddy: aside } : {}),
       turn: turnDto(saved),
       playthrough: playthroughDto(fresh, s, role),
       credits: creditsOf(user, settings),
     }];
   }
 
+  const buddy = createBuddy(db, cfg, auth);
+
   // Route table with :id params.
-  const compiled = Object.entries(routes).map(([key, fn]) => {
+  const compiled = Object.entries({ ...routes, ...buddy.routes }).map(([key, fn]) => {
     const [method, pattern] = key.split(" ");
     const re = new RegExp("^" + pattern.replace(/:id/g, "([A-Za-z0-9_-]+)") + "$");
     return { method, re, fn };
   });
 
-  return function match(method, pathname) {
+  function match(method, pathname) {
     for (const r of compiled) {
       if (r.method !== method) continue;
       const m = r.re.exec(pathname);
       if (m) return (req, body, url) => r.fn(req, body, url, m[1]);
     }
     return null;
-  };
+  }
+  // The same handlers, for the live connection (lib/live.mjs).
+  match.live = { auth, turn: takeTurn, foli: foliMessage, buddy: buddy.talk };
+  return match;
 }

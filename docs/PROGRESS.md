@@ -19,6 +19,40 @@ The user asked to build without stopping for approval between stages.
 | Android app | `android/` | Committed (d9cf624). Onboarding, Home, Explore, Story details + role picker, Roleplay, My stories, Profile (preferences, privacy, delete account), Credits. 4 unit tests pass. Run on the Vivo phone; screenshots in `android/screenshots/v2/`. |
 | Admin panel | `backend/admin/` | Committed (1909e77). Overview, Stories + editor, Categories, Users (credit adjustments), Reports (bulk), Story analytics, AI usage, Settings. Checked in a browser against a copy of the data. |
 
+## Foli and live chat (2026-12-23, branch `c.p.a.i/companion-mascot`)
+
+| Part | Where | State |
+|---|---|---|
+| Foli, the floating guide | `android/.../ui/foli/`, `android/art/foli/` | Animated 3D-style moth: greets, gives a tour, reacts to what you do, gives tips per screen, sleeps when left alone, can be dragged or switched off. |
+| Foli's hints and chat | `backend/lib/companion.mjs` | Tips and quick answers from data; free chat through the local model, 40 messages a day (admin setting). |
+| Live chat over WebSocket | `backend/lib/live.mjs`, `android/.../data/LiveSocket.kt`, `ChatRepository.kt` | Story and Foli chats stream word by word, reconnect by themselves, and fall back to HTTP. |
+
+Tests: 45 backend, 16 Android. On the Vivo phone: sign-up, tour, hearting, story start, streaming replies, a server cut
+mid-reply with retry, "different reply", chapter 2 celebration, Foli chat, hiding Foli, empty search, large text,
+animations off, account deletion. 0 janky frames in a 5-second sample with Foli moving.
+
+Not checked: turning Foli by physically tilting the phone, phones older than Android 13 (simpler 3D), TalkBack by ear,
+and a story played to its real ending (the ending reaction is only covered by a unit test).
+
+## Living companion (2026-12-24, branch `c.p.a.i/living-companion`)
+
+| Part | Where | State |
+|---|---|---|
+| Buddies: hatch, grow, talk, remember | `backend/lib/buddy/`, `android/.../ui/buddy/`, `android/art/buddies/` | Done. Decisions, API, tests and limits in `docs/COMPANION.md`. |
+| Admin for buddies | `backend/lib/buddy/admin.mjs`, `backend/admin/panel-buddy.js` | Done. |
+| Animation and screen audit | whole app | Done, final build measured on the phone. Report and rules for new screens in `docs/AUDIT.md`. |
+| Portrait only | `AndroidManifest.xml` | Done. |
+| Foli and the buddy on one page | `ui/foli/FoliGuide.kt`, `FoliOverlay.kt`, `ui/home/Home.kt` | Done. A part of a page that Foli's bubble must not cover gets `Modifier.foliKeepsClear()`. |
+| Foli and the buddy greet each other, play, cuddle and fall asleep together | `ui/foli/Duo.kt`, `FoliViewModel.kt`, `ui/buddy/BuddyCards.kt` | Done, watched on an emulator (Android 16, the phone's screen size). Not yet on the phone, which was locked. How it works: `docs/DESIGN.md`, "Two characters on one page". |
+| Twelve new stories, each with its own character | `backend/lib/stories.mjs` (`MORE_STORIES`), `backend/public/characters/` | Done. 20 stories now, every category has at least one. Existing databases get them once, by themselves; stories an admin edited or deleted are left alone. |
+| No romance for players under 18 | `buildTurnMessages` in `backend/lib/ai.mjs` | Done. 18+ stories were already hidden from them; now the AI is also told so in the open ones. |
+| Admin panel, new look | `backend/admin/` | Done. Overview with a 14-day chart, most played stories, open reports; stories as covers or list; grouped menu; works on a phone. |
+
+Tests: 82 backend, 65 Android.
+
+**Before using it with the real data:** stop the server, copy `backend/data/kindred.db*`, start it again. It adds the
+buddy tables and the new stories by itself. The new app needs the new server.
+
 ## Tested how
 
 - Backend: `npm test` in `backend/` (node:test, fake model servers).
@@ -35,14 +69,13 @@ The user asked to build without stopping for approval between stages.
 - **Database**: SQLite (`node:sqlite`), not PostgreSQL.
 - **Moderation**: keyword rules only; no moderation model.
 - **Small-model quality**: llama3.2:3b sometimes writes a suggestion in the character's voice instead of the player's, and the first attempt sometimes loops ("token repeat limit") — the retry usually succeeds, adding ~10 s. A bigger local model would fix both.
-- **Regenerate** on the phone: tested by the backend tests, not tapped on the phone this session.
 - **Not deployed**: runs on this PC; the phone reaches it through `adb reverse`. A real server needs HTTPS and a public host.
 - **Languages**: English only.
 
 ## How to run
 
 1. `ollama serve` (with `llama3.2:3b` pulled).
-2. `cd backend && npm start` (port 8787). First time only: `npm run setup-admin` to create the admin account — choose your own password.
+2. `cd backend && npm start` (port 8787). First time only: `npm install`, then `npm run setup-admin` to create the admin account — choose your own password.
 3. Admin panel: http://127.0.0.1:8787/admin
 4. Phone: `adb reverse tcp:8787 tcp:8787`, then install `android/app/build/outputs/apk/debug/app-debug.apk`.
 

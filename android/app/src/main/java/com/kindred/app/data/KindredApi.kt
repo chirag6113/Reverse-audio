@@ -1,5 +1,11 @@
 package com.kindred.app.data
 
+import java.io.IOException
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Named
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -13,10 +19,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import java.io.IOException
-import javax.inject.Inject
-import javax.inject.Named
-import javax.inject.Singleton
 
 /**
  * Something the backend refused, or couldn't be reached ([code] 0).
@@ -26,14 +28,18 @@ class ApiException(val code: Int, val error: String, message: String, val credit
     val offline get() = code == 0
 }
 
-/** Adds this install's token to every request. */
+private val ZONE = Regex("[A-Za-z0-9_+\\-/]{1,64}")
+
+/** Adds this install's token, and where in the world it is, to every request. */
 class AuthInterceptor @Inject constructor(private val session: SessionStore) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         // OkHttp calls interceptors on its own worker threads, never the main thread.
         val token = runBlocking { session.token() }
-        val req = if (token.isNullOrBlank()) chain.request()
-        else chain.request().newBuilder().header("Authorization", "Bearer $token").build()
-        return chain.proceed(req)
+        val req = chain.request().newBuilder()
+        if (!token.isNullOrBlank()) req.header("Authorization", "Bearer $token")
+        // Lets the server start a new day at the player's own midnight.
+        TimeZone.getDefault().id.takeIf { ZONE.matches(it) }?.let { req.header("X-Time-Zone", it) }
+        return chain.proceed(req.build())
     }
 }
 
@@ -49,7 +55,9 @@ class AuthInterceptor @Inject constructor(private val session: SessionStore) : I
 @Serializable private data class TextBody(val text: String)
 @Serializable private data class ReportBody(val turnId: Long, val reason: String, val note: String)
 @Serializable private data class ProfilePatch(val firstName: String, val lastName: String, val gender: String, val genres: List<String>, val preferredCharacters: List<String>)
-@Serializable private class Empty
+@Serializable private data class HintEnvelope(val hint: FoliHint? = null)
+@Serializable private data class FoliBody(val message: String, val screen: String, val history: List<FoliLine>)
+@Serializable private data class QuickBody(val quick: String)
 
 @Singleton
 class KindredApi @Inject constructor(
@@ -61,6 +69,11 @@ class KindredApi @Inject constructor(
 
     /** Absolute URL for an image path the backend returned (e.g. "/media/characters/aria.jpg"). */
     fun imageUrl(path: String): String? = path.takeIf { it.isNotBlank() }?.let { if (it.startsWith("http")) it else "$baseUrl$it" }
+
+    /** Stories already seen in a list, so a story's page can open with its picture and words at once. */
+    private val seen = ConcurrentHashMap<String, Story>()
+    fun seenStory(id: String): Story? = seen[id]
+    private fun remember(stories: List<Story>) = stories.forEach { s -> if (seen[s.id]?.roles.isNullOrEmpty()) seen[s.id] = s }
 
     suspend fun onboard(req: OnboardingRequest): Pair<String, User> {
         val r = send("POST", "/v1/onboarding", json.encodeToString(OnboardingRequest.serializer(), req), OnboardingResult.serializer())
@@ -76,7 +89,7 @@ class KindredApi @Inject constructor(
         sendRaw("DELETE", "/v1/me", null)
     }
 
-    suspend fun home(): Home = send("GET", "/v1/home", null, Home.serializer())
+    suspend fun home(): Home = send("GET", "/v1/home", null, Home.serializer()).also { remember(it.forYou + it.trending + it.newStories) }
 
     suspend fun categories(): List<Category> = send("GET", "/v1/categories", null, Categories.serializer()).categories
 
@@ -85,15 +98,15 @@ class KindredApi @Inject constructor(
             if (!category.isNullOrBlank()) add("category=${enc(category)}")
             if (query.isNotBlank()) add("q=${enc(query)}")
         }.joinToString("&")
-        return send("GET", "/v1/stories" + if (params.isEmpty()) "" else "?$params", null, Stories.serializer()).stories
+        return send("GET", "/v1/stories" + if (params.isEmpty()) "" else "?$params", null, Stories.serializer()).stories.also(::remember)
     }
 
-    suspend fun story(id: String): StoryDetails = send("GET", "/v1/stories/${enc(id)}", null, StoryDetails.serializer())
+    suspend fun story(id: String): StoryDetails = send("GET", "/v1/stories/${enc(id)}", null, StoryDetails.serializer()).also { seen[id] = it.story }
 
     suspend fun setFavorite(id: String, on: Boolean): Boolean =
-        send("POST", "/v1/stories/${enc(id)}/favorite", json.encodeToString(FavoriteBody.serializer(), FavoriteBody(on)), FavoriteResult.serializer()).favorite
+        send("POST", "/v1/stories/${enc(id)}/favorite", json.encodeToString(FavoriteBody.serializer(), FavoriteBody(on)), FavoriteResult.serializer()).favorite.also { f -> seen.computeIfPresent(id) { _, s -> s.copy(favorite = f) } }
 
-    suspend fun favorites(): List<Story> = send("GET", "/v1/favorites", null, Stories.serializer()).stories
+    suspend fun favorites(): List<Story> = send("GET", "/v1/favorites", null, Stories.serializer()).stories.also(::remember)
 
     suspend fun startStory(storyId: String, roleId: String, playerName: String, restart: Boolean): PlaySession =
         send("POST", "/v1/playthroughs", json.encodeToString(StartBody.serializer(), StartBody(storyId, roleId, playerName, restart)), PlaySession.serializer())
@@ -115,12 +128,21 @@ class KindredApi @Inject constructor(
 
     suspend fun credits(): CreditsInfo = send("GET", "/v1/credits", null, CreditsInfo.serializer())
 
-    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+    suspend fun hint(screen: String, storyId: String? = null, playthroughId: String? = null): FoliHint? =
+        send("GET", "/v1/companion/hint?screen=${enc(screen)}" + (storyId?.let { "&storyId=${enc(it)}" } ?: "") + (playthroughId?.let { "&playthroughId=${enc(it)}" } ?: ""), null, HintEnvelope.serializer()).hint
 
-    private suspend fun <T> send(method: String, path: String, body: String?, serializer: KSerializer<T>): T =
+    suspend fun askFoli(message: String, screen: String, history: List<FoliLine>): FoliReply =
+        send("POST", "/v1/companion/chat", json.encodeToString(FoliBody.serializer(), FoliBody(message, screen, history)), FoliReply.serializer())
+
+    suspend fun quickFoli(kind: String): FoliReply =
+        send("POST", "/v1/companion/chat", json.encodeToString(QuickBody.serializer(), QuickBody(kind)), FoliReply.serializer())
+
+    internal fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+
+    internal suspend fun <T> send(method: String, path: String, body: String?, serializer: KSerializer<T>): T =
         json.decodeFromString(serializer, sendRaw(method, path, body))
 
-    private suspend fun sendRaw(method: String, path: String, body: String?): String = withContext(Dispatchers.IO) {
+    internal suspend fun sendRaw(method: String, path: String, body: String?): String = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("$baseUrl$path")
             .method(method, body?.toRequestBody(jsonType) ?: if (method == "POST" || method == "PUT") "{}".toRequestBody(jsonType) else null)

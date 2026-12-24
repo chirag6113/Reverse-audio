@@ -1,13 +1,29 @@
 package com.kindred.app.ui.components
 
+import android.app.Activity
+import android.content.ContextWrapper
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -33,24 +50,47 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
+import androidx.core.view.WindowCompat
 import coil.compose.AsyncImage
 import com.kindred.app.data.Credits
 import com.kindred.app.data.Playthrough
 import com.kindred.app.data.Story
+import kotlin.math.PI
+import kotlin.math.sin
 
 /** Portrait/cover art from the backend, cached by Coil; a calm placeholder while loading or offline. */
 @Composable
@@ -210,12 +250,75 @@ fun InitialAvatar(name: String, size: androidx.compose.ui.unit.Dp = 64.dp) {
     }
 }
 
+/** Lets a sideways-scrolling row run to the edges of the screen from inside a page with [margin] on both sides. */
+fun Modifier.edgeToEdge(margin: Dp): Modifier = layout { measurable, c ->
+    val m = margin.roundToPx()
+    val p = measurable.measure(c.copy(minWidth = c.maxWidth + 2 * m, maxWidth = c.maxWidth + 2 * m))
+    layout(c.maxWidth, p.height) { p.place(-m, 0) }
+}
+
+/**
+ * Room for the shadow of something that fades in or out. While it is see-through it is drawn as one picture, and that
+ * picture ends at its edges: a shadow sticking out was cut off to a grey box for a moment. Use it on the
+ * AnimatedVisibility, with the same padding inside.
+ */
+fun Modifier.spill(room: Dp): Modifier = layout { measurable, c ->
+    val r = room.roundToPx()
+    val p = measurable.measure(c.offset(2 * r, 2 * r))
+    layout((p.width - 2 * r).coerceAtLeast(0), (p.height - 2 * r).coerceAtLeast(0)) { p.place(-r, -r) }
+}
+
+/** What scrolls out at the top fades away over [height] instead of being cut off by a line. Free while [on] is false. */
+fun Modifier.softTop(height: Dp, on: () -> Boolean = { true }): Modifier = graphicsLayer {
+    clip = true
+    compositingStrategy = if (on()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithContent {
+    drawContent()
+    if (on()) drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.1f), 1f to Color.Black, endY = height.toPx()), size = Size(size.width, height.toPx()), blendMode = BlendMode.DstIn)
+}
+
+/** The same at the bottom: more is waiting below. */
+fun Modifier.softBottom(height: Dp, on: () -> Boolean = { true }): Modifier = graphicsLayer {
+    clip = true
+    compositingStrategy = if (on()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithContent {
+    drawContent()
+    val h = height.toPx()
+    if (on()) drawRect(Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Black.copy(alpha = 0.6f), 1f to Color.Transparent, startY = size.height - h, endY = size.height), Offset(0f, size.height - h), Size(size.width, h), blendMode = BlendMode.DstIn)
+}
+
+/** White clock and battery while a dark picture lies under them ([on]); otherwise what the theme needs. */
 @Composable
-fun LoadingState(modifier: Modifier = Modifier, label: String = "Loading…") {
-    Box(modifier.fillMaxSize().semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
+fun WhiteStatusIcons(on: Boolean) {
+    val view = LocalView.current
+    val night = isSystemInDarkTheme()
+    DisposableEffect(on, night) {
+        val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.isAppearanceLightStatusBars = !on && !night
+        onDispose { bars?.isAppearanceLightStatusBars = !night }
     }
 }
+
+/** The height of the status bar, with a little extra: how far a page fades out under the clock. */
+@Composable
+fun underClock(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp
+
+/** The spinner only comes up when there is something to wait for, so a quick page doesn't blink a spinner at you first. */
+@Composable
+fun LoadingState(modifier: Modifier = Modifier, label: String = "Loading…") {
+    val here = remember { MutableTransitionState(false).apply { targetState = true } }
+    Box(modifier.fillMaxSize().semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        AnimatedVisibility(here, enter = fadeIn(tween(220, delayMillis = 280))) { CircularProgressIndicator() }
+    }
+}
+
+/** Shows a page's data and fades between waiting, the page and an error. New data for the same page changes in place. */
+@Composable
+fun <T> Loaded(state: Load<T>, modifier: Modifier = Modifier, content: @Composable (Load<T>) -> Unit) = AnimatedContent(
+    state, modifier, contentKey = { it::class }, label = "page",
+    transitionSpec = { (fadeIn(tween(200)) togetherWith fadeOut(tween(90))).using(null) },
+) { content(it) }
 
 /** Error/offline/empty states share one calm layout: icon, message, optional action. */
 @Composable
@@ -264,3 +367,54 @@ fun ErrorState(message: String, offline: Boolean, onRetry: () -> Unit, modifier:
 
 /** Soft gradient used under text on artwork. */
 fun scrim(): Brush = Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.25f), 1f to Color.Black.copy(alpha = 0.85f))
+
+/** Three dots that hop one after another while someone is writing. Still when animations are off. */
+@Composable
+fun TypingDots(label: String, modifier: Modifier = Modifier) {
+    val beat = rememberInfiniteTransition(label = "typing")
+    val t by beat.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "typing")
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier.patch().height(24.dp).semantics { contentDescription = label; liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(3) { i ->
+            Box(
+                Modifier.size(7.dp).graphicsLayer {
+                    val phase = ((t - i * 0.14f + 1f) % 1f) / 0.45f
+                    val hop = if (phase < 1f) sin(phase * PI.toFloat()) else 0f
+                    translationY = -hop * 5.dp.toPx()
+                    alpha = 0.45f + 0.55f * hop
+                }.background(color, CircleShape),
+            )
+        }
+    }
+}
+
+/**
+ * Two buttons next to each other, the first one taking the spare room. When their words don't fit in one row (small screen,
+ * large text, a long name) they stand below each other instead of breaking inside a button.
+ */
+@Composable
+fun SideBySide(gap: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Layout(content, modifier.fillMaxWidth()) { items, limits ->
+    val (first, second) = items
+    val width = limits.maxWidth
+    val space = gap.roundToPx()
+    val narrow = second.maxIntrinsicWidth(Constraints.Infinity)
+    if (first.maxIntrinsicWidth(Constraints.Infinity) + space + narrow <= width) {
+        val b = second.measure(Constraints(maxWidth = narrow))
+        val a = first.measure(Constraints.fixedWidth(width - space - b.width))
+        val height = maxOf(a.height, b.height)
+        layout(width, height) { a.placeRelative(0, (height - a.height) / 2); b.placeRelative(a.width + space, (height - b.height) / 2) }
+    } else {
+        val a = first.measure(Constraints.fixedWidth(width)); val b = second.measure(Constraints.fixedWidth(width))
+        layout(width, a.height + space + b.height) { a.placeRelative(0, 0); b.placeRelative(0, a.height + space) }
+    }
+}
+
+/** For labels that share one row, like tabs: text follows the phone's text size, but only as far as the row has room. */
+@Composable
+fun TextUpTo(scale: Float, content: @Composable () -> Unit) {
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(scale)), content = content)
+}

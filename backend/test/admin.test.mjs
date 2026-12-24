@@ -120,6 +120,12 @@ test("reports, overview, AI usage and story analytics reflect real activity", as
   assert.equal(o.turnsToday, 1);
   assert.equal(o.creditsSpentToday, 1);
   assert.equal(o.openReports, 1);
+  assert.equal(o.days.length, 14);
+  assert.deepEqual(o.days.at(-1), { day: new Date().toISOString().slice(0, 10), replies: 1, players: 1, joined: 1 });
+  assert.deepEqual(o.days[0], { day: new Date(Date.now() - 13 * 864e5).toISOString().slice(0, 10), replies: 0, players: 0, joined: 0 }, "a day without players is there too");
+  assert.deepEqual(o.topStories, [{ id: "prince-and-the-flower-girl", title: "The Prince and the Flower Girl", cover: "/media/characters/adrian.jpg", replies: 1, players: 1 }]);
+  assert.equal(o.latestReports[0].reason, "confusing");
+  assert.equal(o.latestReports[0].storyTitle, "The Prince and the Flower Girl");
 
   const reports = (await call("/admin/api/reports?status=open", { cookie })).data.reports;
   assert.match(reports[0].content, /Prince Adrian/);
@@ -151,4 +157,15 @@ test("the panel page has a strict content security policy", async (t) => {
   const r = await fetch(base + "/admin");
   assert.match(r.headers.get("content-security-policy"), /default-src 'self'/);
   assert.equal(r.headers.get("x-frame-options"), "DENY");
+});
+
+test("the daily limit for Foli's chat can be changed, within bounds, and applies at once", async (t) => {
+  const s = await start(t);
+  const cookie = await s.adminCookie();
+  const put = (n) => s.call("/admin/api/settings", { method: "PUT", cookie, body: { companion_daily_messages: n } });
+  assert.match((await put(5000)).data.error, /Foli chat messages per day/);
+  assert.equal((await put(0)).status, 200);
+  const token = await s.onboard();
+  const r = await s.call("/v1/companion/chat", { method: "POST", token, body: { message: "hi" } });
+  assert.deepEqual([r.status, r.data.error], [429, "foli_limit"]);
 });

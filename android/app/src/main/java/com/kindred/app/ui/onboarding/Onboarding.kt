@@ -2,22 +2,28 @@ package com.kindred.app.ui.onboarding
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -42,11 +48,13 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,6 +62,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -66,9 +78,14 @@ import com.kindred.app.data.KindredApi
 import com.kindred.app.data.OnboardingRequest
 import com.kindred.app.data.SessionStore
 import com.kindred.app.ui.components.Art
+import com.kindred.app.ui.components.softBottom
+import com.kindred.app.ui.foli.FoliLook
+import com.kindred.app.ui.foli.FoliSprite
+import com.kindred.app.ui.foli.rememberMotionAllowed
+import com.kindred.app.ui.foli.rememberPhoneTilt
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 /** Genre ids match the backend's category ids (backend/lib/seed.mjs). */
 val GENRES = listOf(
@@ -112,7 +129,7 @@ class OnboardingViewModel @Inject constructor(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewModel()) {
-    var step by rememberSaveable { mutableStateOf(0) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
     var firstName by rememberSaveable { mutableStateOf("") }
     var lastName by rememberSaveable { mutableStateOf("") }
     var gender by rememberSaveable { mutableStateOf("") }
@@ -127,8 +144,9 @@ fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewM
         if (step > 0) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { step-- }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                val along by animateFloatAsState(step / 3f, tween(360, easing = FastOutSlowInEasing), label = "onboarding-progress")
                 LinearProgressIndicator(
-                    progress = { step / 3f },
+                    progress = { along },
                     modifier = Modifier.weight(1f).padding(end = 20.dp).height(6.dp).clip(CircleShape),
                     drawStopIndicator = {},
                 )
@@ -136,7 +154,7 @@ fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewM
         }
         AnimatedContent(
             targetState = step,
-            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+            transitionSpec = { fadeIn(tween(220, delayMillis = 100)) togetherWith fadeOut(tween(100)) }, // one after the other: two pages of text never overlap
             label = "onboarding-step",
             modifier = Modifier.weight(1f),
         ) { s ->
@@ -146,6 +164,7 @@ fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewM
                     title = "What should characters call you?",
                     body = "Stories use your first name. You can pick a different name for each story later.",
                     next = "Continue", nextEnabled = firstName.isNotBlank(), onNext = { step = 2 },
+                    foli = if (firstName.isBlank()) FoliLook.Curious to "I'm Foli. What's your name?" else FoliLook.Laugh to "Nice to meet you, ${firstName.trim()}!",
                 ) {
                     OutlinedTextField(
                         value = firstName, onValueChange = { firstName = it.take(40) }, label = { Text("First name") },
@@ -161,7 +180,7 @@ fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewM
                     Spacer(Modifier.height(20.dp))
                     Text("Gender (optional)", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(8.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { // the chips bring their own room above and below
                         GENDERS.forEach { g ->
                             FilterChip(selected = gender == g, onClick = { gender = if (gender == g) "" else g }, label = { Text(g) })
                         }
@@ -171,6 +190,7 @@ fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewM
                     title = "When's your birthday?",
                     body = "We use it to show stories that are right for your age. It's never shown to anyone.",
                     next = "Continue", nextEnabled = birthMillis != null, onNext = { step = 3 },
+                    foli = if (birthMillis == null) FoliLook.Happy to "It stays between us, I promise." else FoliLook.Love to "Thank you! I'll remember it.",
                 ) {
                     OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                         Icon(Icons.Outlined.Cake, null)
@@ -189,8 +209,15 @@ fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewM
                         )
                     },
                     error = vm.error, busy = vm.busy,
+                    foli = when {
+                        vm.error != null -> FoliLook.Worried to "Hmm, that didn't work. Try again?"
+                        vm.busy -> FoliLook.Cheer to "Opening the first page…"
+                        genres.size + characters.size >= 3 -> FoliLook.Cheer to "Oh, I know just the story for you!"
+                        genres.isNotEmpty() || characters.isNotEmpty() -> FoliLook.Love to "Ooh, I love those too."
+                        else -> FoliLook.Read to "Tell me what you like and I'll find it."
+                    },
                 ) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { // the chips bring their own room above and below
                         GENRES.forEach { (id, name) ->
                             FilterChip(selected = id in genres, onClick = { genres = if (id in genres) genres - id else genres + id }, label = { Text(name) })
                         }
@@ -198,7 +225,7 @@ fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewM
                     Spacer(Modifier.height(24.dp))
                     Text("Favourite kinds of characters", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(8.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { // the chips bring their own room above and below
                         CHARACTER_TYPES.forEach { c ->
                             FilterChip(selected = c in characters, onClick = { characters = if (c in characters) characters - c else characters + c }, label = { Text(c) })
                         }
@@ -223,32 +250,40 @@ fun OnboardingScreen(onFinished: () -> Unit, vm: OnboardingViewModel = hiltViewM
                 TextButton(onClick = { birthMillis = state.selectedDateMillis; showPicker = false }, enabled = state.selectedDateMillis != null) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Cancel") } },
-        ) { DatePicker(state = state, showModeToggle = true) }
+        ) {
+            DatePicker(
+                state = state, showModeToggle = true,
+                title = { Text("Your birthday", Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp), style = MaterialTheme.typography.labelLarge) },
+                headline = { Text(state.selectedDateMillis?.let(::formatDate) ?: "Type the date", Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineMedium, maxLines = 1) },
+            )
+        }
     }
 }
 
 @Composable
 private fun Welcome(vm: OnboardingViewModel, onStart: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(24.dp))
+    // The button stands where every next step has it.
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 16.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         // A loose stack of portraits: the cast you'll meet.
-        Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.widthIn(max = 380.dp).fillMaxWidth().height(300.dp)) {
             val tile = Modifier.padding(top = 56.dp).size(width = 132.dp, height = 176.dp).clip(RoundedCornerShape(24.dp))
-            Art(vm.portrait("aria"), null, Modifier.align(Alignment.CenterStart).then(tile))
-            Art(vm.portrait("mira"), null, Modifier.align(Alignment.CenterEnd).then(tile))
-            Art(vm.portrait("adrian"), null, Modifier.align(Alignment.TopCenter).size(width = 150.dp, height = 200.dp).clip(RoundedCornerShape(24.dp)))
+            Art(vm.portrait("aria"), null, Modifier.align(Alignment.TopStart).then(tile))
+            Art(vm.portrait("mira"), null, Modifier.align(Alignment.TopEnd).then(tile))
+            Art(vm.portrait("adrian"), null, Modifier.align(Alignment.TopCenter).size(width = 150.dp, height = 232.dp).clip(RoundedCornerShape(24.dp)))
+            // …and Foli, who'll be there in every one of them.
+            FoliSprite(FoliLook.Wave, 156.dp, Modifier.align(Alignment.BottomCenter).offset(y = 22.dp), turn = rememberPhoneTilt(active = rememberMotionAllowed()))
         }
         Spacer(Modifier.height(28.dp))
         Text("Become the main character", style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
         Text(
-            "Step into a story, talk to its characters, and decide what happens next. Tap a suggested reply or write your own.",
+            "Step into a story, talk to its characters, and decide what happens next. I'm Foli, and I'll guide you.",
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 420.dp),
         )
-        Spacer(Modifier.weight(1f, fill = false))
-        Spacer(Modifier.height(32.dp))
-        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).height(56.dp)) { Text("Get started") }
+    }
+        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp).height(56.dp)) { Text("Get started") }
     }
 }
 
@@ -259,12 +294,14 @@ private fun StepPage(
     next: String?,
     nextEnabled: Boolean,
     onNext: () -> Unit,
+    foli: Pair<FoliLook, String>,
     error: String? = null,
     busy: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f).softBottom(24.dp) { scroll.canScrollForward }.verticalScroll(scroll)) {
             Spacer(Modifier.height(16.dp))
             Text(title, style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(8.dp))
@@ -276,8 +313,16 @@ private fun StepPage(
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Button(onClick = onNext, enabled = nextEnabled, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).height(56.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+        // Foli keeps you company and reacts to your answers.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0 // leave room for the fields
+            FoliSprite(foli.first, if (typing) 60.dp else 88.dp)
+            Surface(shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(start = 4.dp).animateContentSize()) {
+                Text(foli.second, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            }
+        }
+        Button(onClick = onNext, enabled = nextEnabled, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp).height(56.dp)) {
+            if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else Text(next ?: "")
         }
     }

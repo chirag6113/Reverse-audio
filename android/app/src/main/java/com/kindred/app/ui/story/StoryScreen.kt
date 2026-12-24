@@ -1,5 +1,11 @@
 package com.kindred.app.ui.story
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +52,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,7 +62,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -70,18 +81,29 @@ import com.kindred.app.data.StoryDetails
 import com.kindred.app.ui.components.Art
 import com.kindred.app.ui.components.ErrorState
 import com.kindred.app.ui.components.Load
+import com.kindred.app.ui.components.Loaded
 import com.kindred.app.ui.components.LoadingState
 import com.kindred.app.ui.components.Tag
+import com.kindred.app.ui.components.WhiteStatusIcons
 import com.kindred.app.ui.components.load
 import com.kindred.app.ui.components.scrim
+import com.kindred.app.ui.components.softTop
+import com.kindred.app.ui.components.then
+import com.kindred.app.ui.components.underClock
+import com.kindred.app.ui.foli.FoliEvent
+import com.kindred.app.ui.foli.FoliGuide
+import com.kindred.app.ui.foli.foliSeat
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @HiltViewModel
-class StoryViewModel @Inject constructor(val api: KindredApi, saved: SavedStateHandle) : ViewModel() {
+class StoryViewModel @Inject constructor(val api: KindredApi, private val foli: FoliGuide, saved: SavedStateHandle) : ViewModel() {
     val storyId: String = checkNotNull(saved["storyId"])
-    var state by mutableStateOf<Load<StoryDetails>>(Load.Loading)
+    var state by mutableStateOf<Load<StoryDetails>>(api.seenStory(storyId)?.let { Load.Ready(StoryDetails(it)) } ?: Load.Loading)
+        private set
+    /** False while only the card from the list is known: the page is there, but not yet what you can do with it. */
+    var complete by mutableStateOf(false)
         private set
     var profileName by mutableStateOf("")
         private set
@@ -92,17 +114,22 @@ class StoryViewModel @Inject constructor(val api: KindredApi, saved: SavedStateH
 
     fun load() {
         viewModelScope.launch {
-            state = load { api.story(storyId) }
+            val r = load { api.story(storyId) }
+            state = if (complete) state.then(r) else r
+            if (r is Load.Ready) complete = true
             if (profileName.isEmpty()) runCatching { profileName = api.me().firstName }
         }
     }
 
     fun toggleFavorite() {
-        val s = (state as? Load.Ready)?.data ?: return
+        val s = (state as? Load.Ready)?.data?.takeIf { complete } ?: return
         val on = !s.story.favorite
         state = Load.Ready(s.copy(story = s.story.copy(favorite = on)))
         viewModelScope.launch {
-            try { api.setFavorite(storyId, on) } catch (e: ApiException) {
+            try {
+                api.setFavorite(storyId, on)
+                foli.tell(if (on) FoliEvent.Hearted(s.story.title) else FoliEvent.Unhearted)
+            } catch (e: ApiException) {
                 state = Load.Ready(s) // put it back if the server refused
             }
         }
@@ -116,6 +143,7 @@ class StoryViewModel @Inject constructor(val api: KindredApi, saved: SavedStateH
             try {
                 val session = api.startStory(storyId, roleId, playerName.trim(), restart)
                 onStarted(session.playthrough.id)
+                foli.tell(FoliEvent.StoryStarted(session.playthrough.characterName))
             } catch (e: ApiException) {
                 startError = e.message
             } finally {
@@ -138,7 +166,7 @@ fun StoryScreen(
     var restart by rememberSaveable { mutableStateOf(false) }
     var confirmRestart by remember { mutableStateOf(false) }
 
-    when (val s = vm.state) {
+    Loaded(vm.state) { s -> when (s) {
         Load.Loading -> LoadingState()
         is Load.Failed -> Column(Modifier.statusBarsPadding()) {
             TopBack(onBack)
@@ -148,11 +176,17 @@ fun StoryScreen(
             val d = s.data
             val story = d.story
             val ongoing = d.progress?.takeIf { !it.completed }
+            val scroll = rememberScrollState()
+            var cover by remember { mutableIntStateOf(Int.MAX_VALUE) }
+            val clock = with(LocalDensity.current) { underClock().roundToPx() }
+            val underPicture by remember(clock) { derivedStateOf { scroll.value < cover - clock } }
+            WhiteStatusIcons(underPicture)
             Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(0.9f)) {
+                Column(Modifier.fillMaxSize().softTop(underClock()) { !underPicture }.verticalScroll(scroll)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(0.9f).onSizeChanged { cover = it.height }) {
                         Art(vm.api.imageUrl(story.cover), null, Modifier.fillMaxSize())
                         Box(Modifier.fillMaxSize().background(scrim()))
+                        Box(Modifier.fillMaxWidth().height(96.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
                         Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Tag(story.category.name)
@@ -167,11 +201,11 @@ fun StoryScreen(
                     Column(Modifier.padding(20.dp).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         Text(story.intro, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "${story.chapters} chapters · ${if (story.roles.size > 1) "${story.roles.size} ways to play" else "1 role"}" +
+                            "${story.chapters} chapters" + (if (story.roles.size > 1) " · ${story.roles.size} ways to play" else if (story.roles.size == 1) " · 1 role" else "") +
                                 if (story.plays > 0) " · ${story.plays} reader${if (story.plays == 1) "" else "s"}" else "",
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text("Characters", style = MaterialTheme.typography.titleLarge)
+                        if (story.roles.isNotEmpty()) Text("Characters", style = MaterialTheme.typography.titleLarge)
                         story.roles.distinctBy { it.characterName }.forEach { r ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Art(vm.api.imageUrl(r.characterImage), null, Modifier.size(64.dp).clip(CircleShape))
@@ -181,7 +215,7 @@ fun StoryScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(96.dp)) // room for the bottom buttons
+                        Spacer(Modifier.height(190.dp)) // room for the bottom buttons, with Foli sitting on them
                     }
                 }
                 Row(Modifier.statusBarsPadding().fillMaxWidth().padding(8.dp)) {
@@ -193,8 +227,11 @@ fun StoryScreen(
                         Icon(if (story.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (story.favorite) "Remove from favourites" else "Add to favourites")
                     }
                 }
-                Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                AnimatedVisibility(
+                    vm.complete, Modifier.align(Alignment.BottomCenter), exit = ExitTransition.None,
+                    enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(200)),
+                ) { Column(
+                    Modifier.foliSeat().fillMaxWidth().background(MaterialTheme.colorScheme.background)
                         .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -212,7 +249,7 @@ fun StoryScreen(
                             Text(if (d.progress?.completed == true) "Read again" else "Start story")
                         }
                     }
-                }
+                } }
             }
 
             if (confirmRestart) {
@@ -237,7 +274,7 @@ fun StoryScreen(
                 )
             }
         }
-    }
+    } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

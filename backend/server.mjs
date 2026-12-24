@@ -14,6 +14,8 @@ import http from "node:http";
 import { pathToFileURL } from "node:url";
 import { openDb, getSettings, putSettings } from "./lib/db.mjs";
 import { createApi, HttpError } from "./lib/api.mjs";
+import { attachLive } from "./lib/live.mjs";
+import { wakeModel } from "./lib/ai.mjs";
 import { createAdminRoutes } from "./lib/admin.mjs";
 import { defaultDataDir } from "./lib/paths.mjs";
 
@@ -46,6 +48,7 @@ export function createServer(overrides = {}) {
     openaiKey: overrides.openaiKey ?? process.env.OPENAI_API_KEY ?? "",
     openaiUrl: (overrides.openaiUrl ?? process.env.OPENAI_URL ?? "https://api.openai.com/v1").replace(/\/$/, ""),
     signupsPerAddressPerDay: overrides.signupsPerAddressPerDay ?? Number(process.env.SIGNUPS_PER_ADDRESS_PER_DAY ?? 10),
+    wakeModel: overrides.wakeModel ?? false,
     playVerifierConfigured: false, // Google Play purchase verification needs a service account; see docs/PROGRESS.md
   };
   const db = overrides.db ?? openDb(cfg.dataDir);
@@ -79,6 +82,15 @@ export function createServer(overrides = {}) {
       }
     }
   });
+  // Someone opened a chat: make sure the model is loaded by the time they've typed something.
+  let wokenAt = 0;
+  attachLive(server, route.live, {
+    onChatOpened: () => {
+      if (!cfg.wakeModel || Date.now() - wokenAt < 5 * 60_000) return;
+      wokenAt = Date.now();
+      wakeModel(cfg, getSettings(db).primary_model);
+    },
+  });
   server.db = db;
   return server;
 }
@@ -86,7 +98,7 @@ export function createServer(overrides = {}) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const port = Number(process.env.PORT ?? 8787);
   const host = process.env.HOST ?? "127.0.0.1";
-  createServer().listen(port, host, () => {
+  createServer({ wakeModel: true }).listen(port, host, () => {
     console.log(`Kindred backend on http://${host}:${port}  (admin: /admin)  OpenAI fallback: ${process.env.OPENAI_API_KEY ? "on" : "off"}`);
   });
 }
