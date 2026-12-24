@@ -55,3 +55,11 @@ Same palette in dark, colours and sizes as variables at the top of `panel.css`. 
 
 ## Two characters on one page
 Foli floats, the buddy lives in its card. Foli's bubble never covers a part marked with `Modifier.foliKeepsClear()`, and when both are on the page they say one thing together instead of two.
+
+They know each other. Everything below is short, rare and, apart from one line at the first meeting, without words or sound. It stops as soon as the player or Foli's job needs it:
+- **Hello**: when Home opens, the buddy sees Foli, Foli waves. A real hello once in 20 minutes, just a look after a shorter while. The very first time Foli introduces itself in one line.
+- **Games**: when nobody has touched the screen for a bit, Foli flies over to the buddy's card, or they copy each other's jumps. At most one a minute or two. They take turns; without room above the card it's always the jumping. Foli flies home as soon as the page moves.
+- **Carrying Foli**: the buddy follows it with its eyes. Put down next to the buddy, they cuddle, and Foli flies back to its own place.
+- **Sleep**: Foli dozes off after a quiet minute, the buddy a second later. A touch wakes both.
+
+The scenes are lists of moments in `Duo.kt` (`Act`), so both halves always run on the same clock. When may they play: `Duo`, tested in `DuoTest`. Nothing of this happens when the phone removes animations, when Foli is switched off, or for an egg.

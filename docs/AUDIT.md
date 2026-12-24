@@ -138,7 +138,7 @@ Measured on the emulator (memory and processor only):
 | | Result |
 |---|---|
 | Backend, `npm test` | 82 of 82 pass |
-| Android unit tests | 57 of 57 pass |
+| Android unit tests | 65 of 65 pass |
 | Android debug and release build | Success, no compiler warnings (the release file is unsigned) |
 | Android lint | No errors. 54 warnings: 42 newer library versions, 5 launcher icon shape, 3 unused files, 2 about the portrait lock (wanted), 2 about Android versions |
 | By hand on the emulator: first run, story, buddy, journal, games, Foli, settings, dialogs, light and dark | Pass |
@@ -146,7 +146,7 @@ Measured on the emulator (memory and processor only):
 | Rapid tabs, double taps, home and back, lock and unlock, leaving during a reply | Pass, the reply is there and costs 1 credit |
 | No connection, server restarted during a chat, slow line (0.7 s delay, 30 KB/s) | Pass |
 
-New tests: where Foli's bubble may stand, eyelids, growing text, rows of the three chats, Foli's tour with and without a buddy, picture placement, whole endings, retried and
+New tests: when Foli and the buddy greet each other and play, where Foli's bubble may stand, eyelids, growing text, rows of the three chats, Foli's tour with and without a buddy, picture placement, whole endings, retried and
 withdrawn text, replaced memories, bond levels reached through a milestone.
 
 There are no automated screen tests. Sign-in with a real store account and payments don't exist in the app yet, so
@@ -154,7 +154,8 @@ there was nothing to test there.
 
 ## G. Still open
 
-- With the largest text size (130 %) Foli's bubble still covers the lower edge of the buddy's card on this phone.
+- With the largest text size (130 %), or a long tip on a phone with a gesture bar, Foli's bubble still covers the lower edge of the buddy's card.
+- The scenes between Foli and the buddy were watched on an emulator only; their frame rate on the phone isn't measured.
 - Growing up was watched with the nature buddy only. The other five use the same scene with their own pictures.
 - Turning Foli by tilting the phone, Android versions before 13, and TalkBack by ear are not checked.
 - Reply times depend on the local model: 2 to 10 seconds here.
