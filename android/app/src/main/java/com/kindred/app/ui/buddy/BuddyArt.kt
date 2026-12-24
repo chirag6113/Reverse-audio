@@ -1,5 +1,6 @@
 package com.kindred.app.ui.buddy
 
+import android.annotation.SuppressLint
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -50,22 +51,18 @@ internal object BuddyArt {
             .also { it.prepareToDraw() } // to the graphics chip now, not in the middle of its first animation
 }
 
+@SuppressLint("ProduceStateDoesNotAssignValue") // it does, one line below: this lint version doesn't see it
 @Composable
 fun rememberBuddyFrames(egg: String, stage: Int): State<BuddyFrames?> {
     val res = LocalContext.current.resources
-    return produceState(BuddyArt.ready(egg, stage), egg, stage) {
-        val loaded = BuddyArt.load(res, egg, stage)
-        value = loaded
-    }
+    return produceState(BuddyArt.ready(egg, stage), egg, stage) { value = BuddyArt.load(res, egg, stage) }
 }
 
+@SuppressLint("ProduceStateDoesNotAssignValue")
 @Composable
 fun rememberEggFrames(egg: String): State<EggFrames?> {
     val res = LocalContext.current.resources
-    return produceState(BuddyArt.ready(egg), egg) {
-        val loaded = BuddyArt.load(res, egg)
-        value = loaded
-    }
+    return produceState(BuddyArt.ready(egg), egg) { value = BuddyArt.load(res, egg) }
 }
 
 /** The creature's colours, from the server. */

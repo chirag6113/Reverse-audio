@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,11 +40,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +69,7 @@ internal fun Game(item: TodayItem, buddy: Buddy, colors: BuddyColors, vm: TodayV
     var over by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!started) {
+            if (item.game == "hide") rememberPlaces() // fetched while the buddy is still explaining
             val puppet = rememberBuddyPuppet()
             LaunchedEffect(Unit) { puppet.speak(item.text); puppet.hop(); puppet.smile(3f) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
@@ -181,12 +185,20 @@ private fun Breathe(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor
 
 private val PLACES = listOf("love", "dream", "nature", "mystic", "sunshine", "crystal")
 
+/** True once every egg to hide behind can be drawn. Without them the buddy would stand there for all to see. */
+@Composable
+private fun rememberPlaces(): Boolean {
+    val res = LocalContext.current.resources
+    return produceState(PLACES.all { BuddyArt.ready(it) != null }) { PLACES.forEach { BuddyArt.load(res, it) }; value = true }.value
+}
+
 /** It hides behind one of the eggs and can't quite keep still. */
 @Composable
 private fun Hide(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: (Float) -> Unit, onOver: () -> Unit) {
     val puppet = rememberBuddyPuppet()
     val sparks = remember { Sparks() }
     val motions = remember { PLACES.map { EggMotion() } }
+    val places = rememberPlaces()
     var round by remember { mutableIntStateOf(1) }
     var place by remember { mutableIntStateOf(Random.nextInt(6)) }
     var found by remember { mutableStateOf(false) }
@@ -214,7 +226,7 @@ private fun Hide(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: (
         Text("$round of 3", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().standsHere(floor)) {
             val w = maxWidth / 3; val h = maxHeight / 2; val egg = minOf(h * 0.62f, w * 1.15f)
-            PLACES.forEachIndexed { i, id ->
+            if (places) PLACES.forEachIndexed { i, id ->
                 Box(
                     Modifier.offset(w * (i % 3), h * (i / 3)).size(w, h).clickable(remember { MutableInteractionSource() }, null, enabled = !found, onClickLabel = "Look behind this egg") {
                         if (i == place) found = true else { motions[i].touched(0.4f); vm.sounds.play(Sound.Tap, 0.5f) }
@@ -222,8 +234,10 @@ private fun Hide(buddy: Buddy, colors: BuddyColors, vm: TodayViewModel, floor: (
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     val body = egg * 0.8f
+                    // Well hidden it makes itself small, or the antlers and ears of a grown buddy would give it away.
+                    val ducks = Modifier.graphicsLayer { val k = 0.7f + 0.3f * (peek.value / 0.3f).coerceIn(0f, 1f); scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0.5f, 1f) }
                     if (i == place) Box(Modifier.height(h), contentAlignment = Alignment.BottomCenter) {
-                        BuddySprite(buddy.egg.id, buddy.stage.number, body, Modifier.offset { IntOffset(0, -(egg * (0.18f + 0.72f * peek.value)).roundToPx()) }, puppet = puppet, glow = colors.glow, shadow = false, fullSize = true)
+                        BuddySprite(buddy.egg.id, buddy.stage.number, body, Modifier.offset { IntOffset(0, -(egg * (0.18f + 0.72f * peek.value)).roundToPx()) }.then(ducks), puppet = puppet, glow = colors.glow, shadow = false, fullSize = true)
                     }
                     EggSprite(id, colors, egg, motion = motions[i], warmth = { 0f })
                 }

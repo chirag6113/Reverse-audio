@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.AutoStories
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -107,7 +107,7 @@ class JournalViewModel @Inject constructor(private val repo: BuddyRepository, va
 private fun iconFor(kind: String): ImageVector = when (kind) {
     "hatched", "named" -> Icons.Rounded.Cake
     "wish" -> Icons.Rounded.Spa
-    "evolution" -> Icons.Rounded.TrendingUp
+    "evolution" -> Icons.AutoMirrored.Rounded.TrendingUp
     "bond" -> Icons.Rounded.Favorite
     "milestone" -> Icons.Rounded.EmojiEvents
     "story" -> Icons.Rounded.AutoStories
